@@ -12,7 +12,13 @@ npm run build          # Production build -> dist/
 npm run preview        # Preview production build
 npm test               # Vitest (jsdom env)
 npm run test:ui        # Vitest UI
+cd apple/KlaveKit && swift test   # native audio core (Swift 6, Xcode 26)
 ```
+
+`apple/` is the native Klave for iPhone and Mac (`Klave.xcodeproj`, SwiftUI + AVAudioEngine). Its
+`KlaveKit` package holds the audio core; `KlaveLab` is the timing test app. The web app stays the
+reference; see `apple/README.md`. Code on the audio thread there: no allocation, locks, `async` or
+main-actor isolation.
 
 ## Architecture
 
