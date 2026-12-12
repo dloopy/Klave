@@ -1,11 +1,11 @@
 ## Design Context
 
-This is the brief for the second Pulse, built on the `redesign/visual-language` branch in December 2026.
-The first Pulse (a cream guitar pedal with a dot-matrix display) is on `main` and in
-`docs/pulse-mk1-spec.html`.
+This is the brief for Klave, the second version, built on the `redesign/visual-language` branch in
+December 2026 and called Pulse until the same month. The first version (a cream guitar pedal with a
+dot-matrix display, also called Pulse) is in the git history and in `docs/pulse-mk1-spec.html`.
 
 ### Users
-Bass players practising at home, and visitors to danisosa.com seeing Pulse as a piece of work. Players
+Bass players practising at home, and visitors to danisosa.com seeing Klave as a piece of work. Players
 have a bass in their hands: they glance at the screen and reach for a control with one finger. Many
 do not read notation, so nothing may depend on knowing what "1/8T" means.
 
@@ -52,7 +52,7 @@ string, and shows what the setting does instead of naming it:
 - **Body:** one matte slab, 400 × 740, light from above. Two finishes, silver and black. Labels are
   printed small, in capitals.
 - **Glass:** black, the same on both finishes. Thin single-weight lines. The tempo is drawn in
-  Pulse's own numerals (`StrokeNumber.jsx`), one line per digit.
+  Klave's own numerals (`StrokeNumber.jsx`), one line per digit.
 - **One wheel:** it sets the tempo. Press a key and the wheel sets that key's value instead; the key
   stays down while it has the wheel, and lets go by itself after eight seconds.
 - **Two rows of five keys.** Light keys choose what is played (meter, divide, voice, groove, level).

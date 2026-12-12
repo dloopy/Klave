@@ -20,7 +20,7 @@ const MESSAGE_MS = 5000  // how long the result of a calibration stays on the gl
 const NOTICE_MS = 2400   // how long a word about a setup stays on the glass
 const HOLD_MS = 600      // how long a setup's key is held to store
 
-export function Pulse() {
+export function Klave() {
   const [settings, setSettings] = useState(loadSettings)
   const [focus, setFocus] = useState(null) // null = tempo, else { key, field }
   const [pocketMessage, setPocketMessage] = useState(null)
@@ -281,7 +281,7 @@ export function Pulse() {
       <div className="fit" style={{ width: SIZE.width * scale, height: SIZE.height * scale }}>
         <div className="device" style={{ transform: `scale(${scale})` }}>
           <header className="brand">
-            <h1 className="wordmark">pulse</h1>
+            <h1 className="wordmark">klave</h1>
             <span className="pilot" data-on={transport.running} aria-hidden="true" />
             <p className="model">Bass metronome</p>
           </header>

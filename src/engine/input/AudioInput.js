@@ -1,4 +1,4 @@
-// The audio coming into Pulse: a microphone, or an interface with a bass plugged into it.
+// The audio coming into Klave: a microphone, or an interface with a bass plugged into it.
 // The tuner and Pocket both listen through this, so the input is opened once and shared.
 
 // What a call would want switched on is wrong for music: echo cancelling, noise removal and automatic

@@ -1,6 +1,7 @@
-# Pulse — Claude Code Memory
+# Klave — Claude Code Memory
 
 > Browser metronome, drum grooves and tuner for bass players, drawn as one piece of hardware. React 18 + Vite 6 + Web Audio API.
+> Called Pulse until December 2026. Only the browser storage keys and historical docs keep that name.
 
 ## Build & Test
 
@@ -15,7 +16,7 @@ npm run test:ui        # Vitest UI
 
 ## Architecture
 
-- Entry: `index.html` -> `src/main.jsx` -> `src/App.jsx` -> `src/components/Pulse.jsx`
+- Entry: `index.html` -> `src/main.jsx` -> `src/App.jsx` -> `src/components/Klave.jsx`
 - `src/engine/` — no React
   - `music.js` pure rules: meters, beat levels, divisions, swing, mix, climb, gap, tap, notes, pocket maths
   - `dsp.js` filters, partials, noise, loudness measurement (plain Float32Arrays)
@@ -26,11 +27,11 @@ npm run test:ui        # Vitest UI
   - `input/` `AudioInput.js` (one shared input for tuner and Pocket), `channel.js` (picks the live channel)
   - `tuner/` `pitch.js` (pitch tracker), `tuner.worklet.js`, `TunerListener.js`
   - `pocket/` `onset.js` (note detectors for mic and line), `pocket.worklet.js`, `PocketListener.js`
-- `src/state/` — `settings.js` (defaults, validation, storage, migration from the first Pulse),
+- `src/state/` — `settings.js` (defaults, validation, storage, migration from the first version),
   `setups.js` (the five stored setups and their factory contents),
   `params.js` (the table of every key and everything the wheel can edit)
 - `src/hooks/` — `useEngine`, `useInput`, `useTuner`, `usePocket`, `useRotary` (wheel drag/scroll), `useStageScale`
-- `src/components/` — `Pulse` (the device), `Screen`, `StringScene`, `StrokeNumber`, `Wheel`,
+- `src/components/` — `Klave` (the device), `Screen`, `StringScene`, `StrokeNumber`, `Wheel`,
   `Controls` (keys, setup buttons and tap pad), `scenes/` (`VoiceScene`, `Scenes`, `frame.js` timing helpers)
 - `src/styles/` — `tokens.css` (colours per finish), `device.css` (body), `screen.css` (glass)
 - `src/test/` — Vitest tests
@@ -100,11 +101,15 @@ See `docs/design-context.md` for the full brief. Non-negotiables:
 - Setups are stored under `pulse-setups-v1`, apart from the settings. Slots never stored fall back
   to `FACTORY`
 - Pointer handlers test `!(e.button > 0)`, not `e.button === 0`: jsdom's pointer events carry no button
-- Settings are stored under `pulse-state-v3`. The first Pulse used `pulse-mk1-state`; `settings.js`
+- Settings are stored under `pulse-state-v3`. The first version used `pulse-mk1-state`; `settings.js`
   still reads it once to carry old settings over. Don't remove that without a reason
+- The storage keys keep the old name (Pulse) on purpose: renaming one wipes every player's settings
+  or setups. A new key needs a migration that reads the old one
+- danisosa.com serves Klave at `/project/klave/` and redirects `/project/pulse/` there (in the site's
+  `vercel.json`). `BackLink` and `vite.config.js` depend on that path
 - Tune and Pocket always load switched off, on purpose: sound and the input must not start
   by themselves on page load
-- A tuner left listening is switched off when its page is left (`Pulse.jsx`); set to Tone it stays on
+- A tuner left listening is switched off when its page is left (`Klave.jsx`); set to Tone it stays on
 - Pocket and Tune are `sticky` keys: their pages do not return to tempo by themselves
 - A field's `min`/`max` in `params.js` may be a function of (settings, runtime); always go through
   `fieldRange()`. `runtime.inputs` is the browser's input list, empty until an input has been allowed
@@ -119,11 +124,11 @@ See `docs/design-context.md` for the full brief. Non-negotiables:
   with `style`, not `strokeWidth`
 - Large critique PNGs live in `docs/critiques/` — don't re-add them at project root
 - The README's images are in `docs/screenshots/` (hero, screen loop, pages). Retake them when the
-  look changes; the link preview image lives in the danisosa.com repo (`public/og/pulse.png`)
+  look changes; the link preview image lives in the danisosa.com repo (`public/og/klave.png`)
 
 ## Docs
 
 - `docs/design-context.md` — design brief (source of truth for aesthetic decisions)
 - `docs/superpowers/specs/2026-12-01-pulse-bass-design.md` — record of this redesign
-- `docs/pulse-mk1-spec.html`, `docs/pulse-mk1-prototype.html` — the first Pulse (historical)
-- `docs/animation-idea.txt` — loose animation notes from the first Pulse
+- `docs/pulse-mk1-spec.html`, `docs/pulse-mk1-prototype.html` — the first version, then called Pulse (historical)
+- `docs/animation-idea.txt` — loose animation notes from the first version

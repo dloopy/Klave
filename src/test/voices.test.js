@@ -17,7 +17,7 @@ describe.each(VOICES.map((v) => v.id))('%s', (id) => {
   })
 
   it('is loud enough to be heard', () => {
-    // The first Pulse peaked at about 0.03 on a normal beat, which is why its woodblock vanished.
+    // The first version peaked at about 0.03 on a normal beat, which is why its woodblock vanished.
     expect(peak(set.beat.data)).toBeGreaterThan(0.15)
     expect(peak(set.down.data)).toBeGreaterThan(0.25)
   })

@@ -6,8 +6,9 @@ import {
 } from '../engine/music'
 import { DEFAULT_VOICE, VOICES } from '../engine/voices'
 
+// The keys keep the name Klave had before (Pulse): renaming them would wipe every player's settings.
 export const STORAGE_KEY = 'pulse-state-v3'
-// The first Pulse saved its settings here, in a different shape. They are read once and carried over.
+// The first version saved its settings here, in a different shape. They are read once and carried over.
 const LEGACY_KEY = 'pulse-mk1-state'
 const LEGACY_METERS = ['4/4', '3/4', '6/8', '2/4', '5/4', '7/8', '12/8', '9/8']
 const LEGACY_VOICES = ['click', 'wood', 'tone', 'rim', 'hat', 'tone']

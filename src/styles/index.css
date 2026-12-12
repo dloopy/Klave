@@ -81,7 +81,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   .caption { padding: 10px 14px; }
 }
 
-/* Way back to danisosa.com, shown only when Pulse is served from there. */
+/* Way back to danisosa.com, shown only when Klave is served from there. */
 .back-link {
   position: fixed;
   top: 18px;

@@ -54,7 +54,7 @@ describe('storage', () => {
     localStorage.setItem(STORAGE_KEY, 'not-json{{{')
     expect(loadSettings()).toEqual(defaults())
   })
-  it('carries settings over from the first Pulse', () => {
+  it('carries settings over from the first version', () => {
     localStorage.setItem('pulse-mk1-state', JSON.stringify({
       bpm: 92, tsIdx: 2, subIdx: 4, vol: 60, soundIdx: 1, tr: { target: 150, step: 3, bars: 8 },
     }))

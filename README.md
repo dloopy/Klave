@@ -1,10 +1,10 @@
 <p align="center">
-  <a href="https://www.danisosa.com/project/pulse/">
-    <img src="docs/screenshots/hero.png" alt="Pulse, a metronome drawn as a small device, in silver and in black. The silver one shows 120 BPM and a funk groove above a string with a ball bouncing along it; the black one shows its tuner reading an A exactly in tune." width="100%">
+  <a href="https://www.danisosa.com/project/klave/">
+    <img src="docs/screenshots/hero.png" alt="Klave, a metronome drawn as a small device, in silver and in black. The silver one shows 120 BPM and a funk groove above a string with a ball bouncing along it; the black one shows its tuner reading an A exactly in tune." width="100%">
   </a>
 </p>
 
-<h1 align="center">Pulse</h1>
+<h1 align="center">Klave</h1>
 
 <p align="center">
   A metronome, drummer and tuner for bass players, built like a piece of gear.<br>
@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.danisosa.com/project/pulse/"><b>Open Pulse</b></a>
+  <a href="https://www.danisosa.com/project/klave/"><b>Open Klave</b></a>
   &nbsp;·&nbsp; <a href="#the-bar-is-a-string">The idea</a>
   &nbsp;·&nbsp; <a href="#the-ten-keys">The keys</a>
   &nbsp;·&nbsp; <a href="#the-drummer">The drummer</a>
@@ -30,7 +30,7 @@
   <img src="docs/screenshots/screen.gif" alt="The display running at 120 BPM: a ball bounces from beat to beat along a string, which is plucked where the ball lands." width="640">
 </p>
 
-Pulse has one screen and one drawing on it. The bar is a bass string, each beat is a marker on that string, and a ball bounces from marker to marker in time with the click. Where it lands, the string is plucked.
+Klave has one screen and one drawing on it. The bar is a bass string, each beat is a marker on that string, and a ball bounces from marker to marker in time with the click. Where it lands, the string is plucked.
 
 You can follow a bouncing ball out of the corner of your eye, which is where a metronome sits when your hands are on a bass.
 
@@ -138,7 +138,7 @@ The kit is twelve synthesised instruments in the manner of the classic drum mach
 
 The tuner and Pocket listen to an audio input, chosen under *Input* on either page.
 
-- **Line in** is the one to use with an electric bass: plug it into an audio interface and pick the interface from the list. Pulse hears the bass and nothing else.
+- **Line in** is the one to use with an electric bass: plug it into an audio interface and pick the interface from the list. Klave hears the bass and nothing else.
 - **A microphone** works for an upright, or an electric bass through an amp. An unplugged electric bass is too quiet for one.
 
 Nothing is recorded or sent anywhere. The audio is analysed in the page and thrown away. Inputs are listed by name once you have allowed the page to use one.
@@ -151,10 +151,10 @@ It keeps measuring through Gap bars, so you can see whether you rush or drag whe
 
 **Listen back.** When you stop, *Listen* appears on the Pocket page. It plays the last eight bars again (fewer at slow tempos): the same clicks or drums at the same moments, with your own playing laid over them where you really were. The ball, the string and your marks in the lane all happen again as you hear them. What you played is kept in memory only, for the last 45 seconds, and is gone when you close the page.
 
-- **Set the delay once.** Sound takes time to leave Pulse and come back in. Pulse starts from what the browser reports; *Calibrate* measures it properly by playing a run of clicks and listening for them. For that the clicks have to reach the input: through the air to a microphone, or with a cable from your interface's output to its input. You can also set *Delay* by hand.
-- **Source** tells Pulse whether the input is a cable or a microphone. It guesses from the input's name; change it if the guess is wrong.
+- **Set the delay once.** Sound takes time to leave Klave and come back in. Klave starts from what the browser reports; *Calibrate* measures it properly by playing a run of clicks and listening for them. For that the clicks have to reach the input: through the air to a microphone, or with a cable from your interface's output to its input. You can also set *Delay* by hand.
+- **Source** tells Klave whether the input is a cable or a microphone. It guesses from the input's name; change it if the guess is wrong.
 - **Down a cable**, every note is timed, including ones played over a ringing note and dead notes.
-- **Through a microphone**, the click leaks in with the bass. Pulse discounts it, but Kick sounds too much like a bass to tell apart, and a note plucked while the last one is still ringing at full level is skipped instead of guessed.
+- **Through a microphone**, the click leaks in with the bass. Klave discounts it, but Kick sounds too much like a bass to tell apart, and a note plucked while the last one is still ringing at full level is skipped instead of guessed.
 
 ## How it keeps time
 
@@ -172,7 +172,7 @@ It keeps measuring through Gap bars, so you can see whether you rush or drag whe
 
 ## Run it
 
-Pulse is React 18 and Vite 6 with plain CSS. It uses no audio or interface libraries, and needs Node 18 or later.
+Klave is React 18 and Vite 6 with plain CSS. It uses no audio or interface libraries, and needs Node 18 or later.
 
 ```bash
 npm install
@@ -200,7 +200,7 @@ src/
 │   └── params.js            every key, and everything the wheel can edit
 ├── hooks/                   useEngine, useInput, useTuner, usePocket, useRotary, useStageScale
 ├── components/
-│   ├── Pulse.jsx            the device
+│   ├── Klave.jsx            the device
 │   ├── Screen.jsx           the glass
 │   ├── StringScene.jsx      the bar as a string
 │   ├── StrokeNumber.jsx     the numerals
@@ -212,6 +212,8 @@ src/
 ```
 
 The tests cover the music rules, saved settings, the level and balance of every rendered voice and drum, every groove, the scheduler against a fake audio clock, the tuner's accuracy on synthesised strings, and the note detectors on synthesised bass. The design brief is in [`docs/design-context.md`](docs/design-context.md).
+
+Klave was called Pulse until December 2026. The old address, `/project/pulse/`, leads here, and settings saved under the old name carry over.
 
 <br>
 

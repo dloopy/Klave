@@ -1,4 +1,4 @@
-// Pulse's own numerals: each digit is a single line, drawn on a 60 × 100 grid, so the tempo reads
+// Klave's own numerals: each digit is a single line, drawn on a 60 × 100 grid, so the tempo reads
 // like the rest of the screen's line drawing rather than like a font placed on top of it.
 export const GLYPHS = {
   '0': { w: 60, d: 'M0 30A30 30 0 0 1 60 30V70A30 30 0 0 1 0 70Z' },

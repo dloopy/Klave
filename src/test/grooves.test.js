@@ -6,7 +6,7 @@ import { METERS, getMeter } from '../engine/music'
 const SR = 48000
 
 describe('grooves', () => {
-  it('every groove is written for a meter Pulse has, with rows that fill whole bars', () => {
+  it('every groove is written for a meter Klave has, with rows that fill whole bars', () => {
     for (const groove of GROOVES) {
       const meter = METERS.find((m) => m.id === groove.meter)
       expect(meter, groove.id).toBeDefined()

@@ -170,7 +170,7 @@ export const KEYS = [
       id: 'level', min: LIMITS.level[0], max: LIMITS.level[1], detent: 4, coarse: 10,
       read: (s) => s.level,
       write: (s, v) => ({ ...s, level: v }),
-      show: (s) => ({ value: String(s.level), unit: '%', note: s.level === 0 ? 'Silent' : 'Volume of everything Pulse plays' }),
+      show: (s) => ({ value: String(s.level), unit: '%', note: s.level === 0 ? 'Silent' : 'Volume of everything Klave plays' }),
     }],
   },
   {

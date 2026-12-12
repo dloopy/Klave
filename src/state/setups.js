@@ -6,6 +6,7 @@ import { getVoice } from '../engine/voices'
 import { sanitize } from './settings'
 
 export const SETUP_COUNT = 5
+// Named after Pulse, Klave's old name, like the settings key: renaming it would lose stored setups.
 export const STORAGE_KEY = 'pulse-setups-v1'
 const FIELDS = ['bpm', 'meter', 'accents', 'per', 'swing', 'mix', 'shift', 'voice', 'groove', 'count', 'climb', 'gap']
 
