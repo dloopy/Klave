@@ -15,6 +15,9 @@ npm run test:ui        # Vitest UI
 cd apple/KlaveKit && swift test   # native audio core (Swift 6, Xcode 26)
 ```
 
+`tools/recorder/` (open `/tools/recorder/` on the dev server) records test clips of a real bass,
+raw from the input, into `test-audio/` (gitignored) through a dev-only Vite plugin. It is not built.
+
 `apple/` is the native Klave for iPhone and Mac (`Klave.xcodeproj`, SwiftUI + AVAudioEngine). Its
 `KlaveKit` package holds the audio core; `KlaveLab` is the timing test app. The web app stays the
 reference; see `apple/README.md`. Code on the audio thread there: no allocation, locks, `async` or
@@ -79,7 +82,15 @@ See `docs/design-context.md` for the full brief. Non-negotiables:
   checks every row fills whole bars and names real drums
 - Tuner (`tuner/pitch.js`): a coarse stage (NSDF) names the note, a fine stage reads the drift of
   the phase against a reference. Steady notes are held to 0.01 cent in `pitch.test.js`. Readings
-  marked `rough` are the coarse stage alone; the display holds the last fine one over them
+  marked `rough` are the coarse stage alone. Built against real recordings of a bass through an
+  interface (`tools/recorder`): mains hum (50 or 60 Hz family) is notched out once heard between
+  notes; a note keeps its octave and the overtone it settled on (a DI low E is read by its octave);
+  a pluck's click is not silence. What the glass shows is decided in `scenes/tunerFace.js`: after a
+  pluck (a level jump) the needle waits until the tracker holds steady (≈0.45 s), because the attack
+  swings 5–15 cents across zero; while a note rings it follows every reading, so the peg can be
+  turned. The scale is opened up near zero (`centsToX`). `npm run eval:tuner` scores the tracker and
+  glass frame by frame on `test-audio/` (wrong side, flips, worst error, frozen needle): run it
+  before and after any tuner change; checking the page a few times a second misses the swings
 - Pocket has two detectors (`createDetector`): `mic` listens below 350 Hz and subtracts the
   current voice's known leak (`leakOf`); `line` also listens to the bite of the pluck above 700 Hz,
   so it times notes played over a ringing one. Through a microphone, Kick cannot be told from a bass

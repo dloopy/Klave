@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Klave recorder</title>
+  <link rel="icon" href="data:," />
+  <style>
+    :root { color-scheme: dark; --bg: #141414; --line: #2a2a2a; --ink: #e8e6e1; --dim: #8a877f; --amber: #ffb340; --bad: #ff6b5a; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, sans-serif; }
+    main { max-width: 720px; margin: 0 auto; padding: 40px 24px 80px; }
+    h1 { font-size: 22px; margin: 0 0 6px; font-weight: 600; }
+    p { margin: 0 0 12px; }
+    .dim { color: var(--dim); }
+    section { border-top: 1px solid var(--line); padding: 20px 0; }
+    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 0 0 12px; font-weight: 600; }
+    select, button { font: inherit; color: var(--ink); background: #1f1f1f; border: 1px solid #3a3a3a; border-radius: 6px; padding: 8px 12px; }
+    button { cursor: pointer; }
+    button:hover:not(:disabled) { border-color: #5a5a5a; }
+    button:disabled { opacity: .4; cursor: default; }
+    button.rec { min-width: 92px; }
+    button.rec.on { background: var(--amber); color: #141414; border-color: var(--amber); }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .meters { display: grid; gap: 8px; margin-top: 14px; }
+    .meter { display: grid; grid-template-columns: 110px 1fr 70px; gap: 10px; align-items: center; cursor: pointer; padding: 6px 8px; border-radius: 6px; border: 1px solid transparent; }
+    .meter.chosen { border-color: var(--amber); }
+    .bar { height: 8px; background: #262626; border-radius: 4px; overflow: hidden; }
+    .bar i { display: block; height: 100%; width: 0; background: var(--dim); }
+    .meter.chosen .bar i { background: var(--amber); }
+    .db { text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); font-size: 13px; }
+    #advice { margin-top: 10px; min-height: 1.4em; font-size: 14px; }
+    #advice.bad { color: var(--bad); }
+    ol { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+    li { counter-increment: step; display: grid; grid-template-columns: 28px 1fr auto; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); align-items: start; }
+    li::before { content: counter(step); color: var(--dim); font-variant-numeric: tabular-nums; padding-top: 8px; }
+    li .name { font-weight: 600; }
+    li .how { color: var(--dim); font-size: 14px; }
+    li .status { font-size: 13px; color: var(--dim); margin-top: 4px; font-variant-numeric: tabular-nums; }
+    li.done .status { color: var(--amber); }
+    li.live { background: #1b1b1b; }
+    #finish { font-size: 14px; }
+    code { background: #222; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Klave recorder</h1>
+  <p class="dim">Records your bass exactly as the tuner hears it: no processing, the raw input. Each clip is saved into <code>test-audio/</code> in the project as soon as it ends.</p>
+
+  <section>
+    <h2>1 · Input</h2>
+    <div class="row">
+      <button id="connect">Allow input</button>
+      <select id="device" disabled><option>Choose after allowing</option></select>
+    </div>
+    <div class="meters" id="meters"></div>
+    <div id="advice" class="dim">Play a note and click the channel your bass is on.</div>
+  </section>
+
+  <section>
+    <h2>2 · Clips</h2>
+    <p class="dim">Press Record, then play. Each clip stops by itself once the string has died away; press Stop to end it early. Redo any clip as often as you like.</p>
+    <label class="row dim" style="margin-bottom:10px"><input type="checkbox" id="five" /> Five-string (adds the low B)</label>
+    <ol id="steps"></ol>
+  </section>
+
+  <section>
+    <h2>3 · Done</h2>
+    <p id="finish" class="dim">When every clip has a check, tell Claude in the conversation that the recordings are in.</p>
+  </section>
+</main>
+<script type="module" src="./record.js"></script>
+</body>
+</html>

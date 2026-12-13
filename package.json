@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest",
-    "test:ui": "vitest --ui"
+    "test:ui": "vitest --ui",
+    "eval:tuner": "vite-node tools/tuner-eval.js --"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",

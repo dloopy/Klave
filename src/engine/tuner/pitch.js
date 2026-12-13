@@ -18,9 +18,28 @@ const RECENTRE = 0.012       // the reference follows the note when it moves fur
 // How many readings are averaged, from the shortest stretch (about 170 ms) to the longest (1.2 s).
 // A longer stretch is only trusted while it agrees with the one before it: see `_fine`.
 const SPANS = [8, 16, 32, 56]
-const AGREE_CENTS = 0.08     // spans further apart than this mean the pitch is still moving
+const AGREE_CENTS = 0.5      // spans further apart than this mean the pitch is still moving
 const SURPRISE = 0.012        // radians: a reading this far from where the last few pointed is a break
 const FLUSH = WINDOW / HOP + 1 // readings it takes for a break to pass out of the window
+// Mains hum. A 50 Hz supply hums at 50, 100, 150 Hz and up, a 60 Hz one at 60, 120 and up, and an
+// interface's instrument input picks it up. Beside a note a few hertz away (a slightly flat G and the
+// 100 Hz hum) it beats, and the reading sways with it, so narrow notches take it out before anything
+// is measured. A notch rings briefly when a note starts, though, so they only go in once hum has
+// been heard, and it is listened for while no note sounds (before the first pluck, between notes):
+// with a note sounding, the note's own leakage into those bands looks just like hum.
+const HUM_FAMILIES = [50, 60]
+const HUM_HARMONICS = 4
+const HUM_WIDTH = 3          // Hz: room for the supply to wander; the ring dies within a tenth of a second
+const HUM_MIN = 2e-5         // RMS in the notches' bands (about -94 dB) below which there is no hum to speak of
+const HUM_OVER = 4           // …and the family that hums carries this much more energy there than the other
+const HUM_QUIET = 20         // readings with no note (≈ 0.45 s) before the bands are trusted to hold only hum
+// Which overtone to follow. Through a pickup the low E's fundamental can lie 25 dB under its octave,
+// too faint to read truly, while on the other strings the fundamental is strong. Each overtone of a
+// real string reads a few cents differently, so a note keeps the one it starts with.
+const PREFER_OCTAVE = 0.18   // a fundamental more than 15 dB under its octave is read by the octave
+const SETTLE_HOPS = 20       // the choice can change during a note's first moment (≈ 0.45 s), then holds…
+const TO_OCTAVE = 0.03       // …unless the fundamental fades to 30 dB under its octave
+const GAP_HOPS = 12          // readings a pluck's click may blur before it counts as silence (≈ 0.25 s)
 
 const TWO_PI = Math.PI * 2
 export const centsBetween = (hz, reference) => 1200 * Math.log2(hz / reference)
@@ -31,6 +50,12 @@ export class PitchTracker {
     this.ring = new Float32Array(WINDOW)
     this.write = 0
     this.count = 0 // samples seen in total
+    this.hum = HUM_FAMILIES.map((base) => ({
+      notches: Array.from({ length: HUM_HARMONICS }, (_, k) => createFilter(biquad('notch', base * (k + 1), (base * (k + 1)) / HUM_WIDTH, sampleRate))),
+      energy: 0,        // of what the notches take out, smoothed over a fifth of a second
+    }))
+    this.humOn = -1     // which family is being taken out, once one has been heard
+    this.humSmooth = 1 / (0.2 * sampleRate)
     this.hann = Float64Array.from({ length: WINDOW }, (_, i) => 0.5 - 0.5 * Math.cos((TWO_PI * i) / (WINDOW - 1)))
 
     // The coarse stage works on a low-passed copy at about 6 kHz: plenty for a bass, and eight times cheaper.
@@ -44,8 +69,12 @@ export class PitchTracker {
 
     this.centre = 0     // the reference frequency the note is being compared against
     this.misses = 0     // hops in a row the coarse stage disagreed with the reference
+    this.candidate = 0  // …and where it heard the note instead
     this.history = []   // { t, phase, weight } for each hop since the reference last moved
     this.flush = 0      // readings still to wait before the window is clear of a break
+    this.partial = 1    // which overtone of the note is being read: 1 the fundamental, 2 its octave
+    this.age = 0        // readings since the reference last moved
+    this.gap = 0        // readings in a row with no note in them
     this.reading = null
   }
 
@@ -55,7 +84,15 @@ export class PitchTracker {
   process(block) {
     let fresh
     for (let i = 0; i < block.length; i++) {
-      const x = block[i]
+      const raw = block[i]
+      let x = raw
+      for (let f = 0; f < this.hum.length; f++) {
+        const family = this.hum[f]
+        let y = raw
+        for (const notch of family.notches) y = notch(y)
+        family.energy += ((raw - y) ** 2 - family.energy) * this.humSmooth
+        if (f === this.humOn) x = y
+      }
       this.ring[this.write] = x
       this.write = (this.write + 1) % WINDOW
       let lp = x
@@ -71,43 +108,67 @@ export class PitchTracker {
     return fresh
   }
 
+  // While nothing is played: once one family of hum stands clear of the other, take it out from then on.
+  _listenForHum() {
+    if (this.humOn >= 0 || this.gap < HUM_QUIET) return
+    const [fifty, sixty] = this.hum.map((family) => family.energy)
+    if (fifty > HUM_MIN ** 2 && fifty > sixty * HUM_OVER) this.humOn = 0
+    else if (sixty > HUM_MIN ** 2 && sixty > fifty * HUM_OVER) this.humOn = 1
+  }
+
   _silence() {
     this.centre = 0
     this.history = []
+    this.partial = 1
     this.reading = null
     return null
   }
 
   _measure() {
     const coarse = this._coarse()
-    if (!coarse) return this._silence()
+    if (!coarse) {
+      // The click of a pluck or a scrape can blur a reading or two; only a longer gap is silence.
+      // Until then nothing new is reported, and the screen keeps what it has.
+      this.gap += 1
+      this._listenForHum()
+      return this.gap > GAP_HOPS || !this.centre ? this._silence() : undefined
+    }
+    this.gap = 0
+
+    // The coarse stage often lands an octave above the note it is following. That is the same note.
+    const hz = this.centre && Math.abs(coarse.hz / (2 * this.centre) - 1) <= RECENTRE ? coarse.hz / 2 : coarse.hz
 
     // Move the reference when the note has clearly gone somewhere else: a new note, or a big bend.
-    if (!this.centre || Math.abs(coarse.hz / this.centre - 1) > RECENTRE) {
-      this.misses += 1
-      if (!this.centre || this.misses >= 2) {
-        this.centre = coarse.hz
-        this.history = []
-        this.misses = 0
-      }
+    // Between two notes the coarse stage can hear anything for a moment, so the new note must be
+    // heard twice running before the reference moves to it.
+    if (!this.centre || Math.abs(hz / this.centre - 1) > RECENTRE) {
+      const again = this.candidate && Math.abs(hz / this.candidate - 1) <= RECENTRE
+      this.misses = again ? this.misses + 1 : 1
+      this.candidate = hz
+      if (!this.centre || this.misses >= 2) this._recentre(hz)
     } else {
       this.misses = 0
+      this.candidate = 0
     }
 
-    // If the fundamental is nearly absent (some pickups and most small microphones lose a low E),
-    // follow the octave above it instead, which is twice as high and so read at half.
+    // Read the fundamental, or the octave when the fundamental is too faint to trust. The choice is
+    // made while the pluck settles, then kept: the two can read a few cents apart, and the needle
+    // must not jump between them. Only a fundamental that fades right away hands over.
     const one = this._compare(this.centre)
     const two = this._compare(this.centre * 2)
-    const partial = one.magnitude >= two.magnitude * 0.03 ? 1 : 2
-    const z = partial === 1 ? one : two
-    if (this.partial !== partial) this.history = []
+    this.age += 1
+    let partial = this.partial
+    if (this.age <= SETTLE_HOPS) partial = one.magnitude >= two.magnitude * PREFER_OCTAVE ? 1 : 2
+    else if (partial === 1 && one.magnitude < two.magnitude * TO_OCTAVE) partial = 2
+    if (partial !== this.partial) this.history = []
     this.partial = partial
+    const z = partial === 1 ? one : two
 
     const t = this.count / this.sr
     const last = this.history[this.history.length - 1]
     let phase = z.phase
     const rough = () => {
-      this.reading = { hz: coarse.hz, level: coarse.level, clarity: coarse.clarity, heldSec: 0, rough: true }
+      this.reading = { hz, level: coarse.level, clarity: coarse.clarity, heldSec: 0, rough: true }
       return this.reading
     }
     // After a break, wait until it has passed out of the window before trusting the phase again.
@@ -135,14 +196,23 @@ export class PitchTracker {
     if (this.history.length > SPANS[SPANS.length - 1]) this.history.shift()
 
     if (this.history.length < 3) return rough()
-    const { hz, heldSec } = this._fine(partial)
+    const fine = this._fine(partial)
     // The two stages must tell the same story. If they do not, start afresh.
-    if (Math.abs(centsBetween(hz, coarse.hz)) > coarse.tolerance) {
+    if (Math.abs(centsBetween(fine.hz, hz)) > coarse.tolerance) {
       this.history = []
       return rough()
     }
-    this.reading = { hz, level: coarse.level, clarity: coarse.clarity, heldSec, rough: false }
+    this.reading = { hz: fine.hz, level: coarse.level, clarity: coarse.clarity, heldSec: fine.heldSec, rough: false }
     return this.reading
+  }
+
+  // A new note.
+  _recentre(hz) {
+    this.centre = hz
+    this.history = []
+    this.misses = 0
+    this.candidate = 0
+    this.age = 0
   }
 
   // The frequency from the drift of the phase. A plucked string starts sharp and settles, so the

@@ -32,3 +32,6 @@ coverage/
 .playwright-mcp/
 .remember/tmp/
 .remember/logs/
+
+# Recordings made with tools/recorder (a player's own instrument)
+test-audio/

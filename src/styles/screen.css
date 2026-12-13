@@ -140,6 +140,10 @@
 .tuner-scene[data-live='false'] .tuner-octave,
 .tuner-scene[data-live='false'] .tuner-cents,
 .tuner-scene[data-live='false'] .s-mini { opacity: 0.32; }
+/* A note heard but not yet settled: its name is already sure, the cents are not */
+.tuner-scene[data-state='finding'] .tuner-note,
+.tuner-scene[data-state='finding'] .tuner-sharp,
+.tuner-scene[data-state='finding'] .tuner-octave { opacity: 1; }
 .tuner-scene[data-tuned='true'] .tuner-note,
 .tuner-scene[data-tuned='true'] .tuner-sharp,
 .tuner-scene[data-tuned='true'] .tuner-cents { fill: var(--live) !important; }

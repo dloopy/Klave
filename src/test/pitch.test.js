@@ -28,6 +28,41 @@ function listen(signal) {
   return reading
 }
 
+// A plucked note. `partials` lists [harmonic, amplitude, cents off the harmonic]. Options:
+// `decay` per partial (per second), `glide` cents sharp at the pluck (settling in 0.15 s),
+// `hum` [mains Hz, amplitude] with its overtones, `click` the level of a burst of finger noise.
+function note(partials, hz, seconds, { decay = [], glide = 0, hum = null, click = 0, seed = 5 } = {}) {
+  const out = new Float32Array(Math.round(SR * seconds))
+  const rand = seeded(seed)
+  const phase = partials.map(() => 0)
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SR
+    const bend = 2 ** ((glide * Math.exp(-t / 0.15)) / 1200)
+    let v = 0
+    partials.forEach(([h, amp, off = 0], k) => {
+      phase[k] += (2 * Math.PI * hz * h * bend * 2 ** (off / 1200)) / SR
+      v += amp * Math.exp(-t * (decay[k] ?? 0)) * Math.sin(phase[k])
+    })
+    if (hum) v += hum[1] * (Math.sin(2 * Math.PI * hum[0] * t) + 0.9 * Math.sin(2 * Math.PI * 2 * hum[0] * t + 1) + 0.2 * Math.sin(2 * Math.PI * 3 * hum[0] * t + 2))
+    if (click && t < 0.012) v += click * (rand() * 2 - 1)
+    out[i] = v + (rand() * 2 - 1) * 0.00002
+  }
+  return out
+}
+
+// Every reading, with the time it came.
+function readings(signal) {
+  const tracker = new PitchTracker(SR)
+  const out = []
+  for (let at = 0; at + 128 <= signal.length; at += 128) {
+    const fresh = tracker.process(signal.subarray(at, at + 128))
+    if (fresh !== undefined) out.push({ t: (at + 128) / SR, reading: fresh })
+  }
+  return out
+}
+
+const fineReadings = (signal, after) => readings(signal).filter((r) => r.t > after && r.reading && !r.reading.rough).map((r) => r.reading)
+
 const STRINGS = { 'low B': 30.868, E: 41.203, A: 55, D: 73.416, G: 97.999, 'high C': 130.813 }
 
 describe('PitchTracker', () => {
@@ -98,6 +133,62 @@ describe('PitchTracker', () => {
     }
     expect(fine.length).toBeGreaterThan(40)
     expect(Math.max(...fine)).toBeLessThan(0.5)
+  })
+
+  // The cases below are taken from recordings of a real bass through an audio interface's
+  // instrument input (tools/recorder): mains hum, a low E with hardly any fundamental, overtones
+  // that each read a few cents differently, and a string plucked again and again.
+
+  it('holds steady beside mains hum', () => {
+    // A G 15 cents flat sits 2.9 Hz from the 100 Hz hum of a 50 Hz supply, and beats against it.
+    // Levels as recorded: hum around -68 dB, a note ringing on at -50 dB. As when the tuner is
+    // switched on, it hears the room for a moment before the note.
+    for (const [hz, hum] of [[cents(97.999, -15), 50.02], [cents(55, 3), 50.02], [cents(55, 3), 59.98], [cents(97.999, -15), 59.98]]) {
+      const signal = new Float32Array(SR * 4)
+      signal.set(note([], hz, 1, { hum: [hum, 0.0004] }))
+      signal.set(note([[1, 0.003], [2, 0.003], [3, 0.0008]], hz, 3, { hum: [hum, 0.0004] }), SR)
+      const fine = fineReadings(signal, 2.5)
+      const off = fine.map((r) => centsBetween(r.hz, hz))
+      expect(Math.max(...off) - Math.min(...off)).toBeLessThan(0.3)
+      expect(Math.abs(off.reduce((a, b) => a + b) / off.length)).toBeLessThan(0.15)
+    }
+  })
+
+  it('reads a low E by its octave when the fundamental is buried, and still calls it E1', () => {
+    // Through a pickup the low E's fundamental can be 25 dB under its octave, and too faint to read
+    // truly: here it is off by 8 cents. The octave tells the truth.
+    const hz = cents(41.203, 2.6)
+    const signal = note([[1, 0.012, 8], [2, 0.2], [3, 0.06], [4, 0.04]], hz, 4, { hum: [50.02, 0.01] })
+    const all = readings(signal).filter((r) => r.t > 0.3 && r.reading)
+    expect(all.every((r) => Math.abs(centsBetween(r.reading.hz, hz)) < 50)).toBe(true)
+    const off = fineReadings(signal, 1).map((r) => centsBetween(r.hz, hz))
+    expect(Math.max(...off.map(Math.abs))).toBeLessThan(0.3)
+  })
+
+  it('stays with one overtone for the whole note', () => {
+    // An open A whose octave is louder than its fundamental and reads 4 cents lower. Switching
+    // between them in the middle of a note would make the needle jump.
+    const hz = cents(55, 2.5)
+    const signal = note([[1, 0.07], [2, 0.2, -4], [3, 0.08]], hz, 4, { decay: [0.25, 0.6, 0.6] })
+    const off = fineReadings(signal, 0.6).map((r) => centsBetween(r.hz, hz))
+    expect(Math.max(...off.map(Math.abs))).toBeLessThan(0.3)
+  })
+
+  it('stays on the note while the string is plucked again and again', () => {
+    // Checking a string: a pluck every second, each with a click of finger noise.
+    const hz = cents(55, 3)
+    const signal = new Float32Array(SR * 6)
+    for (let p = 0; p < 5; p++) {
+      const one = note([[1, 0.2], [2, 0.15], [3, 0.05]], hz, 6 - p, { decay: [0.6, 0.9, 1.2], glide: 3, click: 0.4, seed: p + 3 })
+      signal.set(one.subarray(0, Math.min(one.length, SR * (p < 4 ? 1 : 2))), SR * p)
+    }
+    const after = readings(signal).filter((r) => r.t > 0.4)
+    expect(after.filter((r) => r.reading === null)).toHaveLength(0) // never reported as silence
+    const named = after.filter((r) => r.reading && Math.abs(centsBetween(r.reading.hz, hz)) > 50)
+    expect(named).toHaveLength(0) // never another note
+    const fine = after.filter((r) => r.reading && !r.reading.rough && r.t % 1 > 0.5).map((r) => Math.abs(centsBetween(r.reading.hz, hz)))
+    expect(fine.length).toBeGreaterThan(40)
+    expect(Math.max(...fine)).toBeLessThan(0.6)
   })
 
   it('reports silence as silence', () => {

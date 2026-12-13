@@ -5,6 +5,7 @@ import {
   TONE_NOTES, centsFromNote, climbSteps, grouping, midiToHz, nearestNote, pocketStats, tickOffsets, tonePosition,
 } from '../../engine/music'
 import { HIT, beatClock, clamp01, lerp, smooth, spring, useFrame } from './frame'
+import { createTunerFace } from './tunerFace'
 
 // ── Climb: a staircase of tempos, and the ball that climbs it ────────────────
 // Every tread is one tempo. The ball rolls along a tread as its bars go by, then hops to the next.
@@ -323,17 +324,24 @@ export function InputMeter({ levelRef, x, y, w = 60 }) {
 }
 
 // ── Tuner ────────────────────────────────────────────────────────────────────
-// Redrawn every frame from the latest reading. Two faces on the same measurement: a needle on a
-// scale of cents, and a strobe, whose bands drift left when the note is flat and right when it is
-// sharp, and stand still when it is in tune. Each band down runs twice as fast as the one above, so
-// the bottom one shows a tenth of a cent that the needle cannot.
+// Redrawn every frame from the latest reading; what to show is decided in `tunerFace.js`. Two faces
+// on the same measurement: a needle on a scale of cents, and a strobe, whose bands drift left when
+// the note is flat and right when it is sharp, and stand still when it is in tune. Each band down
+// runs twice as fast as the one above, so the bottom one shows a tenth of a cent the needle cannot.
 const SCALE = { x0: 116, x1: 330, y: 128 }
 const SCALE_MID = (SCALE.x0 + SCALE.x1) / 2
-const PER_CENT = (SCALE.x1 - SCALE.x0) / 100
+// The needle's scale is opened up around the middle, where tuning happens: a cent either side is
+// 11 px, three cents a quarter of the way out, and the ends still reach fifty.
+const SCALE_SPREAD = 3
+const centsToX = (c) => {
+  const k = Math.min(1, Math.log1p(Math.abs(c) / SCALE_SPREAD) / Math.log1p(50 / SCALE_SPREAD))
+  return Math.sign(c) * k * ((SCALE.x1 - SCALE.x0) / 2)
+}
+const TICKS = [0, 1, 2, 3, 5, 10, 20, 30, 50]
+const NUMBERED = [5, 10]
 const BANDS = [0, 1, 2, 3]
 const SEGMENT = 26        // width of one light-and-dark pair of a strobe band
-const IN_TUNE_CENTS = 1
-const STALE_MS = 260      // a reading older than this means the note has stopped
+const IN_TUNE_CENTS = 1   // drawn zone; tunerFace lights up within the same
 
 // "+3.2", "−0.41", and a plain "0.00" when it rounds to nothing either way.
 const signed = (value, digits) => {
@@ -349,48 +357,48 @@ export function TunerScene({ readingRef, mode, target, a4 }) {
   const cents = useRef(null)
   const hertz = useRef(null)
   const needle = useRef(null)
+  const flat = useRef(null)
+  const sharpWord = useRef(null)
   const bands = useRef([])
-  const state = useRef({ shown: spring(190, 22), drift: [0, 0, 0, 0], name: '', fine: null })
+  const state = useRef({ face: createTunerFace(), shown: spring(190, 22), drift: [0, 0, 0, 0], name: '' })
+  // A new A4 or a new target note names notes differently: start the glass afresh.
+  useEffect(() => { state.current.face = createTunerFace() }, [target, a4])
 
   useFrame((t, dt) => {
     const s = state.current
-    const latest = readingRef.current
-    // A rough reading is the tracker finding its feet on a new note. If a fine one came just before
-    // it, that is still the better number, so it is kept until the tracker has settled.
-    if (latest.reading && !latest.reading.rough) s.fine = latest
-    const useFine = latest.reading?.rough && s.fine && latest.at - s.fine.at < STALE_MS &&
-      Math.abs(1200 * Math.log2(latest.reading.hz / s.fine.reading.hz)) < 30
-    const reading = useFine ? s.fine.reading : latest.reading
-    const live = reading && performance.now() - latest.at < STALE_MS
-    if (root.current) root.current.dataset.live = live ? 'true' : 'false'
-    if (!live) {
-      // The note has stopped: the needle settles to the middle and the last note stays, dimmed.
-      const rest = s.shown.step(0, dt)
-      needle.current?.setAttribute('transform', `translate(${(rest * PER_CENT).toFixed(2)} 0)`)
-      if (root.current) root.current.dataset.tuned = 'false'
-      return
-    }
     // `target` counts semitones from E; a pitch class counts from C.
-    const info = target < 0 ? nearestNote(reading.hz, a4) : centsFromNote(reading.hz, (4 + target) % 12, a4)
-    const off = info.cents
-    const label = `${info.name}${info.octave}`
+    const place = (hz) => (target < 0 ? nearestNote(hz, a4) : centsFromNote(hz, (4 + target) % 12, a4))
+    const face = s.face.update(readingRef.current, performance.now(), place)
+    if (root.current) {
+      root.current.dataset.state = face.state
+      root.current.dataset.live = face.state === 'live' ? 'true' : 'false'
+      root.current.dataset.tuned = face.tuned ? 'true' : 'false'
+    }
+    // Which way the note is off, in words, so the player knows which way to turn the peg.
+    const side = face.cents === null || Math.abs(face.cents) <= IN_TUNE_CENTS ? '' : face.cents < 0 ? 'flat' : 'sharp'
+    flat.current?.setAttribute('data-active', side === 'flat' ? 'true' : 'false')
+    sharpWord.current?.setAttribute('data-active', side === 'sharp' ? 'true' : 'false')
+    const label = face.note ? `${face.note.name}${face.note.octave}` : ''
     if (label !== s.name) {
       s.name = label
-      if (note.current) note.current.textContent = info.name[0]
-      if (sharp.current) sharp.current.textContent = info.name.length > 1 ? '♯' : ''
-      if (octave.current) octave.current.textContent = String(info.octave)
+      if (note.current) note.current.textContent = face.note ? face.note.name[0] : '–'
+      if (sharp.current) sharp.current.textContent = face.note?.name.length > 1 ? '♯' : ''
+      if (octave.current) octave.current.textContent = face.note ? String(face.note.octave) : ''
     }
-    // Once the note has been held steady for a moment the reading is good to a hundredth of a cent.
-    const fine = !reading.rough && reading.heldSec >= 0.6 && Math.abs(off) < 10
-    if (cents.current) cents.current.textContent = signed(off, fine ? 2 : 1)
-    if (hertz.current) hertz.current.textContent = `${reading.hz.toFixed(reading.hz < 100 ? 3 : 2)} Hz`
-    if (root.current) root.current.dataset.tuned = Math.abs(off) <= IN_TUNE_CENTS ? 'true' : 'false'
+    const settled = face.cents !== null
+    if (cents.current) cents.current.textContent = settled ? signed(face.cents, 1) : face.note ? '…' : ''
+    const hz = settled ? midiToHz(face.note.midi, a4) * 2 ** (face.cents / 1200) : null
+    if (hertz.current) hertz.current.textContent = hz ? `${hz.toFixed(hz < 100 ? 2 : 1)} Hz` : ''
 
-    const shown = s.shown.step(Math.max(-50, Math.min(50, off)), dt)
-    needle.current?.setAttribute('transform', `translate(${(shown * PER_CENT).toFixed(2)} 0)`)
+    // The needle stays where it was while a new note settles and after the note ends.
+    if (settled) {
+      const shown = s.shown.step(Math.max(-50, Math.min(50, face.cents)), dt)
+      needle.current?.setAttribute('transform', `translate(${centsToX(shown).toFixed(2)} 0)`)
+    }
 
-    // The strobe: each band moves at the difference between what is played and what is wanted.
-    const wrong = reading.hz - midiToHz(info.midi, a4)
+    // The strobe: each band moves at the difference between what is played and what is wanted,
+    // and stands still when nothing is being measured.
+    const wrong = face.state === 'live' ? hz - midiToHz(face.note.midi, a4) : 0
     BANDS.forEach((b) => {
       s.drift[b] = (s.drift[b] + wrong * 2 ** b * dt * SEGMENT) % SEGMENT
       bands.current[b]?.setAttribute('patternTransform', `translate(${s.drift[b].toFixed(2)} 0)`)
@@ -398,7 +406,7 @@ export function TunerScene({ readingRef, mode, target, a4 }) {
   })
 
   return (
-    <g ref={root} className="tuner-scene" data-live="false" data-tuned="false" data-mode={mode}>
+    <g ref={root} className="tuner-scene" data-state="idle" data-live="false" data-tuned="false" data-mode={mode}>
       <text ref={note} className="s-big tuner-note" x={23} y={140} style={{ fontSize: 80 }}>–</text>
       <text ref={sharp} className="tuner-sharp" x={64} y={100} />
       <text ref={octave} className="tuner-octave" x={66} y={140} />
@@ -408,19 +416,20 @@ export function TunerScene({ readingRef, mode, target, a4 }) {
 
       {mode === 'needle' ? (
         <g className="tuner-needle-view">
-          <path className="tuner-zone" d={`M${SCALE_MID - IN_TUNE_CENTS * PER_CENT - 3} ${SCALE.y - 14}h${IN_TUNE_CENTS * 2 * PER_CENT + 6}v20h${-(IN_TUNE_CENTS * 2 * PER_CENT + 6)}z`} />
+          <path className="tuner-zone" d={`M${SCALE_MID - centsToX(IN_TUNE_CENTS)} ${SCALE.y - 14}h${centsToX(IN_TUNE_CENTS) * 2}v20h${-centsToX(IN_TUNE_CENTS) * 2}z`} />
           <path className="scene-line is-faint" d={`M${SCALE.x0} ${SCALE.y}H${SCALE.x1}`} />
-          {Array.from({ length: 21 }, (_, i) => {
-            const x = SCALE.x0 + i * 5 * PER_CENT
-            const tall = i % 2 === 0
-            return <path key={i} className={i === 10 ? 'scene-line' : 'scene-tick'} d={`M${x} ${SCALE.y}v${i === 10 ? -12 : tall ? -7 : -4}`} />
-          })}
-          <text className="s-mini" x={SCALE.x0} y={SCALE.y + 15}>flat</text>
+          {TICKS.flatMap((c) => (c === 0 ? [0] : [-c, c])).map((c) => (
+            <path key={c} className={c === 0 ? 'scene-line' : 'scene-tick'} d={`M${SCALE_MID + centsToX(c)} ${SCALE.y}v${c === 0 ? -12 : NUMBERED.includes(Math.abs(c)) || Math.abs(c) === 50 ? -7 : -4}`} />
+          ))}
+          {NUMBERED.flatMap((c) => [-c, c]).map((c) => (
+            <text key={c} className="s-mini" x={SCALE_MID + centsToX(c)} y={SCALE.y + 15} textAnchor="middle">{Math.abs(c)}</text>
+          ))}
+          <text ref={flat} className="s-mini" x={SCALE.x0} y={SCALE.y + 15}>flat</text>
           <text className="s-mini" x={SCALE_MID} y={SCALE.y + 15} textAnchor="middle">0</text>
-          <text className="s-mini" x={SCALE.x1} y={SCALE.y + 15} textAnchor="end">sharp</text>
+          <text ref={sharpWord} className="s-mini" x={SCALE.x1} y={SCALE.y + 15} textAnchor="end">sharp</text>
           <g ref={needle}>
-            <path className="tuner-needle" d={`M${SCALE_MID} ${SCALE.y + 4}V${SCALE.y - 22}`} />
-            <circle className="tuner-needle-head" cx={SCALE_MID} cy={SCALE.y - 25} r="3.2" />
+            <path className="tuner-needle" d={`M${SCALE_MID} ${SCALE.y + 4}V${SCALE.y - 17}`} />
+            <circle className="tuner-needle-head" cx={SCALE_MID} cy={SCALE.y - 20} r="3.2" />
           </g>
         </g>
       ) : (
