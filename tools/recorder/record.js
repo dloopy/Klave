@@ -208,7 +208,7 @@ function session() {
 }
 
 async function save(name, blob) {
-  const res = await fetch(`/__recorder/save?name=${encodeURIComponent(name)}`, { method: 'POST', body: blob })
+  const res = await fetch(`/__recorder/save?name=${encodeURIComponent(name)}`, { method: 'POST', body: blob, headers: { 'X-Klave-Recorder': '1' } })
   if (!res.ok) throw new Error(`server said ${res.status}`)
 }
 
