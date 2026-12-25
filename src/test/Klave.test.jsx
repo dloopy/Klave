@@ -15,6 +15,14 @@ describe('Klave', () => {
     expect(screen.getAllByRole('button', { name: /^Beat \d/ })).toHaveLength(4)
   })
 
+  it('says who made it, with a link to danisosa.com', () => {
+    render(<Klave />)
+    const maker = screen.getByRole('link', { name: 'Daniel Sosa' })
+    expect(maker).toHaveAttribute('href', 'https://www.danisosa.com/')
+    expect(maker.parentElement).toHaveTextContent('Designed and built by Daniel Sosa')
+    expect(maker.closest('.device')).toBeNull()
+  })
+
   it('up and down turn the wheel', () => {
     render(<Klave />)
     fireEvent.keyDown(window, { key: 'ArrowUp' })

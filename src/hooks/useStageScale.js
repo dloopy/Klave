@@ -8,9 +8,10 @@ export function fitScale(viewW, viewH, { width, height, marginX, marginY, max })
 
 export function useStageScale(size) {
   const measure = () => {
+    // The backdrop keeps a line free above the device (the way back) and one below (maker, finishes).
     const wide = window.innerWidth >= 720
     return fitScale(window.innerWidth, window.innerHeight, {
-      ...size, marginX: wide ? 40 : 12, marginY: wide ? 64 : 12, max: 1.3,
+      ...size, marginX: wide ? 40 : 12, marginY: wide ? 64 : 40, max: 1.3,
     })
   }
   const [scale, setScale] = useState(measure)

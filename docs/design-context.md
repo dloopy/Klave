@@ -51,6 +51,8 @@ string, and shows what the setting does instead of naming it:
 ### The object
 - **Body:** one matte slab, 400 × 740, light from above. Two finishes, silver and black. Labels are
   printed small, in capitals.
+- **Backdrop:** what is not part of the instrument stays off it. The way back to danisosa.com is above
+  the device; the keyboard hints, the maker's name and the two finishes are in one line below.
 - **Glass:** black, the same on both finishes. Thin single-weight lines. The tempo is drawn in
   Klave's own numerals (`StrokeNumber.jsx`), one line per digit.
 - **One wheel:** it sets the tempo. Press a key and the wheel sets that key's value instead; the key

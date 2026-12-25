@@ -59,7 +59,31 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 }
 .caption-keys kbd:first-child { margin-left: 0; }
 
-.finishes { display: flex; gap: 8px; margin-left: auto; }
+/* Who made it: said on the backdrop, never on the device. */
+.maker { margin-left: auto; white-space: nowrap; }
+.maker a {
+  position: relative;
+  font-weight: 600;
+  color: var(--print);
+  text-decoration: none;
+}
+/* A finger needs more than the letters */
+.maker a::before { content: ''; position: absolute; inset: -9px -6px; }
+/* Drawn rather than underlined, so it ends with the last letter and not with its tracking */
+.maker a::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0.08em;
+  bottom: -2px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.3;
+  transition: opacity 0.3s ease;
+}
+.maker a:hover::after, .maker a:focus-visible::after { opacity: 1; }
+
+.finishes { display: flex; gap: 8px; }
 .finish {
   width: 18px;
   height: 18px;
@@ -75,9 +99,12 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 
 :focus-visible { outline: 2px solid var(--live); outline-offset: 3px; }
 
-/* Touch screens have no keyboard to explain. */
-@media (max-width: 719px), (hover: none) {
+/* Touch screens have no keyboard to explain, and narrow windows no room to. */
+@media (max-width: 899px), (hover: none) {
   .caption-keys { display: none; }
+  .maker { margin-left: 0; }
+}
+@media (max-width: 719px), (hover: none) {
   .caption { padding: 10px 14px; }
 }
 
@@ -109,6 +136,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 }
 .back-link:hover, .back-link:focus-visible { color: var(--print); }
 .back-link:hover svg { transform: translateX(-3px); }
+@media (max-width: 719px) {
+  .back-link { top: 13px; left: 14px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

@@ -320,6 +320,9 @@ export function Klave() {
         <p className="caption-keys" aria-label="Keyboard shortcuts">
           <kbd>space</kbd> start <kbd>T</kbd> tap <kbd>↑ ↓</kbd> wheel <kbd>1 – 0</kbd> keys <kbd>← →</kbd> next setting <kbd>⇧ 1 – 5</kbd> setups
         </p>
+        <p className="maker">
+          Designed and built by <a href="https://www.danisosa.com/">Daniel Sosa</a>
+        </p>
         <div className="finishes" role="group" aria-label="Finish">
           {FINISHES.map((finish) => (
             <button
