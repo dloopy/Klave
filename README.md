@@ -141,7 +141,7 @@ The tuner and Pocket listen to an audio input, chosen under *Input* on either pa
 - **Line in** is the one to use with an electric bass: plug it into an audio interface and pick the interface from the list. Klave hears the bass and nothing else.
 - **A microphone** works for an upright, or an electric bass through an amp. An unplugged electric bass is too quiet for one.
 
-Nothing is recorded or sent anywhere. The audio is analysed in the page and thrown away. Inputs are listed by name once you have allowed the page to use one.
+Nothing you play is sent anywhere or saved. The tuner analyses the audio in the page and throws it away; Pocket keeps the last 45 seconds in memory, to play back to you, until you switch it off. Inputs are listed by name once you have allowed the page to use one.
 
 ## Pocket
 
@@ -149,7 +149,7 @@ Pocket finds the start of each note you play and measures it against the click. 
 
 It keeps measuring through Gap bars, so you can see whether you rush or drag when the click goes away. With a groove on, your notes are measured against the groove's own sixteenths or triplets.
 
-**Listen back.** When you stop, *Listen* appears on the Pocket page. It plays the last eight bars again (fewer at slow tempos): the same clicks or drums at the same moments, with your own playing laid over them where you really were. The ball, the string and your marks in the lane all happen again as you hear them. What you played is kept in memory only, for the last 45 seconds, and is gone when you close the page.
+**Listen back.** When you stop, *Listen* appears on the Pocket page. It plays the last eight bars again (fewer at slow tempos): the same clicks or drums at the same moments, with your own playing laid over them where you really were. The ball, the string and your marks in the lane all happen again as you hear them. What you played is kept in memory only, for the last 45 seconds, and is gone when you switch Pocket off or close the page.
 
 - **Set the delay once.** Sound takes time to leave Klave and come back in. Klave starts from what the browser reports; *Calibrate* measures it properly by playing a run of clicks and listening for them. For that the clicks have to reach the input: through the air to a microphone, or with a cable from your interface's output to its input. You can also set *Delay* by hand.
 - **Source** tells Klave whether the input is a cable or a microphone. It guesses from the input's name; change it if the guess is wrong.
@@ -158,7 +158,7 @@ It keeps measuring through Gap bars, so you can see whether you rush or drag whe
 
 ## How it keeps time
 
-**The sound.** There are no audio files. Each voice and each drum is a short synthesis recipe: ringing partials for the woodblock and claves, clashing square waves for the cowbell and cymbals, a falling, overdriven note for the kick. When the audio starts, each is rendered once into a buffer at your device's sample rate and played back from there, so every hit is identical. A voice has five strokes (downbeat, accent, normal, ghost, in between) that differ in tone as well as level. The voices are matched in loudness by measurement, so changing voice does not change the volume.
+**The sound.** There are no audio files. Each voice and each drum is a short synthesis recipe: ringing partials for the woodblock and claves, clashing square waves for the cowbell and cymbals, a falling, overdriven note for the kick. Each is rendered once into a buffer, in a worker while the page is idle, and played back from there, so every hit is identical. A voice has five strokes (downbeat, accent, normal, ghost, in between) that differ in tone as well as level. The voices are matched in loudness by measurement, so changing voice does not change the volume.
 
 **The tuner.** A coarse stage finds which note is sounding. A fine stage then compares the note with a steady reference at that pitch and watches the phase between the two drift: the drift per second is the difference in hertz. That is what a strobe tuner shows, done in arithmetic.
 
@@ -172,7 +172,7 @@ It keeps measuring through Gap bars, so you can see whether you rush or drag whe
 
 ## Run it
 
-Klave is React 18 and Vite 6 with plain CSS. It uses no audio or interface libraries, and needs Node 18 or later.
+Klave is React 18 and Vite 8 with plain CSS. It uses no audio or interface libraries, and needs Node 26.
 
 ```bash
 npm install
@@ -189,16 +189,19 @@ src/
 │   ├── voices.js            the nine click voices, as recipes rendered to buffers
 │   ├── drums.js             the twelve drums of the kit
 │   ├── grooves.js           what the drummer plays, written as step patterns
-│   ├── MetronomeEngine.js   scheduler, transport, output
-│   ├── clock.worker.js      the timer that survives background tabs
+│   ├── MetronomeEngine.js   scheduler and transport
+│   ├── beat.js              what one beat consists of
+│   ├── Tape.js              the record of a run, for listening back
+│   ├── audio/               the timer, the rendered sounds, the output
 │   ├── input/               the shared audio input
 │   ├── tuner/               pitch tracker and its audio worklet
 │   └── pocket/              note detectors and their audio worklet
 ├── state/
-│   ├── settings.js          defaults, validation, storage
+│   ├── settings.js          defaults and validation
 │   ├── setups.js            the five stored setups
+│   ├── storage.js           what is kept between visits
 │   └── params.js            every key, and everything the wheel can edit
-├── hooks/                   useEngine, useInput, useTuner, usePocket, useRotary, useStageScale
+├── hooks/                   the engine, the input, the wheel and the keyboard, for React
 ├── components/
 │   ├── Klave.jsx            the device
 │   ├── Screen.jsx           the glass

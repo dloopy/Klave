@@ -87,13 +87,13 @@ string, and shows what the setting does instead of naming it:
 ### Listening
 An electric bass makes almost no sound in the room, so a microphone is the wrong way to hear one.
 The input that matters is a cable from an audio interface. A microphone is kept for uprights and amps.
-The same input serves the tuner and Pocket and is chosen in either. Nothing listened to is kept.
+The same input serves the tuner and Pocket and is chosen in either. Nothing listened to is saved or sent; Pocket holds the last 45 seconds in memory to play them back.
 
 ### Avoid
 Glows and gradients that mean nothing. More than one accent colour on the body. Cards, modals,
 toasts. Motion that is not tied to the click. Wood, leather, screws or any other costume. A second typeface on the glass.
 
 ### Type and colour
-- Barlow (body print) and Barlow Condensed (glass), from Google Fonts.
+- Barlow (body print) and Barlow Condensed (glass), served with the page.
 - Glass ink `#f1eee4`, amber `#ffab2e`, climb blue `#86a8ff`. Body colours are in
   `src/styles/tokens.css`, one block per finish.

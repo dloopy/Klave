@@ -1,16 +1,17 @@
 # Klave — Claude Code Memory
 
-> Browser metronome, drum grooves and tuner for bass players, drawn as one piece of hardware. React 18 + Vite 6 + Web Audio API.
+> Browser metronome, drum grooves and tuner for bass players, drawn as one piece of hardware. React 18 + Vite 8 + Web Audio API.
 > Called Pulse until December 2026. Only the browser storage keys and historical docs keep that name.
 
 ## Build & Test
 
 ```bash
-npm install            # Install deps (Node 18+)
+npm install            # Install deps (Node 26, see .nvmrc)
 npm run dev            # Vite dev server
 npm run build          # Production build -> dist/
 npm run preview        # Preview production build
-npm test               # Vitest (jsdom env)
+npm test               # Vitest (jsdom env), watching
+npm run check          # the tests once; Vercel runs this before every build
 npm run test:ui        # Vitest UI
 cd apple/KlaveKit && swift test   # native audio core (Swift 6, Xcode 26)
 ```
@@ -26,22 +27,29 @@ main-actor isolation.
 ## Architecture
 
 - Entry: `index.html` -> `src/main.jsx` -> `src/App.jsx` -> `src/components/Klave.jsx`
-- `src/engine/` — no React
+- `src/engine/` — no React. What the click is, and when, is decided apart from how it sounds
   - `music.js` pure rules: meters, beat levels, divisions, swing, mix, climb, gap, tap, notes, pocket maths
   - `dsp.js` filters, partials, noise, loudness measurement (plain Float32Arrays)
   - `voices.js` the nine click voices as synthesis recipes, rendered to buffers and loudness-matched
   - `drums.js` the twelve drums of the kit (three strokes each); `grooves.js` the patterns, as step strings
-  - `MetronomeEngine.js` scheduler, transport, output chain, reference tone
-  - `clock.worker.js` background-safe timer
-  - `input/` `AudioInput.js` (one shared input for tuner and Pocket), `channel.js` (picks the live channel)
-  - `tuner/` `pitch.js` (pitch tracker), `tuner.worklet.js`, `TunerListener.js`
+  - `MetronomeEngine.js` transport and scheduler; `beat.js` what one beat consists of (pure);
+    `Tape.js` the record of a run, for listening back
+  - `audio/` everything that makes sound: `clock.js` + `clock.worker.js` (background-safe timer),
+    `SoundBank.js` + `render.worker.js` (sounds rendered off the page before they are needed),
+    `Player.js` (level, limiter, chokes, silencing), `ReferenceTone.js`, `session.js` (Safari's audio mode)
+  - `input/` `AudioInput.js` (one shared input, handed out as leases), `WorkletListener.js` (the part the
+    tuner and Pocket share), `channel.js` (picks the live channel)
+  - `tuner/` `pitch.js` (pitch tracker), `tunerFace.js` (what the glass shows), `tuner.worklet.js`, `TunerListener.js`
   - `pocket/` `onset.js` (note detectors for mic and line), `pocket.worklet.js`, `PocketListener.js`
-- `src/state/` — `settings.js` (defaults, validation, storage, migration from the first version),
-  `setups.js` (the five stored setups and their factory contents),
-  `params.js` (the table of every key and everything the wheel can edit)
-- `src/hooks/` — `useEngine`, `useInput`, `useTuner`, `usePocket`, `useRotary` (wheel drag/scroll), `useStageScale`
+- `src/state/` — `settings.js` (defaults, validation, migration from the first version),
+  `setups.js` (the five stored setups and their factory contents), `storage.js` (the only reader and
+  writer of `localStorage`), `params.js` (the table of every key and everything the wheel can edit)
+- `src/hooks/` — `useEngine`, `useInput`, `useListener` (keeps a listener open; `useTuner` and `usePocket`
+  run on it), `useSetups`, `useAudition` (hear a setting as it is made), `useShortcuts`, `useRotary`
+  (wheel drag/scroll), `useStageScale`, `useSettled`, `hold.js` (press or hold)
 - `src/components/` — `Klave` (the device), `Screen`, `StringScene`, `StrokeNumber`, `Wheel`,
-  `Controls` (keys, setup buttons and tap pad), `scenes/` (`VoiceScene`, `Scenes`, `frame.js` timing helpers)
+  `Controls` (keys, setup buttons and tap pad), `Fallback` (shown if drawing breaks),
+  `scenes/` (`VoiceScene`, `TunerScene`, `Scenes`, `frame.js` timing helpers)
 - `src/styles/` — `tokens.css` (colours per finish), `device.css` (body), `screen.css` (glass)
 - `src/test/` — Vitest tests
 
@@ -63,7 +71,14 @@ See `docs/design-context.md` for the full brief. Non-negotiables:
   energy in `renderVoice`, peak-limited to -1 dBFS. `voices.test.js` guards levels and balance.
   To retune by ear change a recipe or a voice's `trim`; don't add gain in the engine
 - Slow-attack voices (shaker) carry a `lead`: the engine starts them that much early
-- Output: voices, drums and reference tone → level → soft limiter (`WaveShaper`) → destination
+- Output: voices, drums and reference tone → level → soft limiter (`WaveShaper`) → destination. The
+  limiter's curve is drawn over ±4, with a gain of 1/4 before it: a curve over ±1 would clip hard
+- Voices and drums are rendered in a worker as soon as the page is idle, at a guessed 48 kHz; a device
+  running at another rate renders again when it opens. Nothing is rendered on the first press
+- Sounds of one beat are queued and handed over in time order, and a choke group (`voice:<id>`,
+  `kit:<group>`) lets a new sound cut the one before it
+- `session.js` alone sets `navigator.audioSession.type`: `playback` for the click, so an iPhone's mute
+  switch does not silence it, `play-and-record` while an input is open
 - BPM range: 30–240
 - Clicks are scheduled on `AudioContext.currentTime` with a 120 ms lookahead; a worker timer wakes
   the scheduler so it keeps time in a background tab. Never use `setInterval` for beat playback
@@ -85,7 +100,7 @@ See `docs/design-context.md` for the full brief. Non-negotiables:
   marked `rough` are the coarse stage alone. Built against real recordings of a bass through an
   interface (`tools/recorder`): mains hum (50 or 60 Hz family) is notched out once heard between
   notes; a note keeps its octave and the overtone it settled on (a DI low E is read by its octave);
-  a pluck's click is not silence. What the glass shows is decided in `scenes/tunerFace.js`: after a
+  a pluck's click is not silence. What the glass shows is decided in `engine/tuner/tunerFace.js`: after a
   pluck (a level jump) the needle waits until the tracker holds steady (≈0.45 s), because the attack
   swings 5–15 cents across zero; while a note rings it follows every reading, so the peg can be
   turned. The scale is opened up near zero (`centsToX`). `npm run eval:tuner` scores the tracker and
@@ -124,12 +139,21 @@ See `docs/design-context.md` for the full brief. Non-negotiables:
   or setups. A new key needs a migration that reads the old one
 - danisosa.com serves Klave at `/project/klave/` and redirects `/project/pulse/` there (in the site's
   `vercel.json`). `BackLink` and `vite.config.js` depend on that path
+- `vercel.json` sends Klave's own security headers: danisosa.com leaves this path to it. The one inline
+  script (the finish, before the first paint) is allowed by its hash; change the script and
+  `hooks.test.jsx` says which hash is missing. Anything loaded from another domain is blocked
+- A listener on the input is used once: start it, stop it. An `AudioWorkletProcessor` lives until its
+  `process()` returns false, so `stop()` tells it to end
+- What the browser reports as the input delay lives in `runtime.delay`, never in the settings: only a
+  delay the player measured or set is stored
+- A phone widens its page to fit what is drawn on it, so the device's scale is measured before the
+  first render (`useStageScale`), not after
 - Tune and Pocket always load switched off, on purpose: sound and the input must not start
   by themselves on page load
 - A tuner left listening is switched off when its page is left (`Klave.jsx`); set to Tone it stays on
 - Pocket and Tune are `sticky` keys: their pages do not return to tempo by themselves
 - A field's `min`/`max` in `params.js` may be a function of (settings, runtime); always go through
-  `fieldRange()`. `runtime.inputs` is the browser's input list, empty until an input has been allowed
+  `fieldRange()`. What `runtime` holds is listed at the top of the file
 - jsdom has no Web Audio, Worker or Web Animations: the engine and scenes guard for that, and
   `engine.test.js` supplies a fake audio clock
 - The worklets are imported as `./x.worklet.js?worker&url` so Vite bundles their imports;
@@ -139,7 +163,6 @@ See `docs/design-context.md` for the full brief. Non-negotiables:
   `--disable-features=AudioServiceSandbox,AudioServiceOutOfProcess` to read the file)
 - CSS rules on `.voice-scene path` beat SVG presentation attributes: set per-part stroke width
   with `style`, not `strokeWidth`
-- Large critique PNGs live in `docs/critiques/` — don't re-add them at project root
 - The README's images are in `docs/screenshots/` (hero, screen loop, pages). Retake them when the
   look changes; the link preview image lives in the danisosa.com repo (`public/og/klave.png`)
 
