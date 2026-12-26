@@ -7,6 +7,9 @@ const FADE_SEC = 0.012     // …and when everything is silenced (a time constan
 const LIMIT_KNEE = 0.82    // the output is untouched below this level
 const LIMIT_RANGE = 4      // the loudest the limiter is drawn for: a full kit with the click on top peaks near 2
 
+// A squared curve tracks how loud it sounds.
+const gainOf = (percent) => (percent / 100) ** 2
+
 // The safety net on the output: a straight line up to the knee, then a smooth bend that never passes 1.
 // A shaper cuts its input off flat at ±1, so what goes in is scaled down by LIMIT_RANGE first, and the
 // curve is drawn over that wider range.
@@ -22,11 +25,12 @@ export function limiterCurve(size = 8193) {
 }
 
 export class Player {
-  constructor(ctx) {
+  constructor(ctx, level = 100) {
     this.ctx = ctx
     this.items = []          // every sound handed over that may still be sounding
     this.ringing = new Map() // choke group → the last sound of that group
     this.output = ctx.createGain()
+    this.output.gain.value = gainOf(level) // there from the start: the first sound may be 20 ms away
     const room = ctx.createGain()
     room.gain.value = 1 / LIMIT_RANGE
     const limiter = ctx.createWaveShaper()
@@ -38,8 +42,7 @@ export class Player {
   }
 
   setLevel(percent) {
-    const gain = (percent / 100) ** 2 // a squared curve tracks how loud it sounds
-    this.output.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.015)
+    this.output.gain.setTargetAtTime(gainOf(percent), this.ctx.currentTime, 0.015)
   }
 
   // Play a sound of the bank so that it is heard at `time`. A sound in a choke `group` cuts off the one

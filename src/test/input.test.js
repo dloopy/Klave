@@ -47,6 +47,7 @@ beforeEach(() => {
   engine = {
     ctx, running: false, grid: [], unlock: () => ctx, outputLatency: () => 0.02,
     calibrationClicks: (n, gap) => Array.from({ length: n }, (_, i) => 0.25 + i * gap),
+    stopCalibration: vi.fn(),
     onStart: (f) => { starts.add(f); return () => starts.delete(f) },
     begin() { this.running = true; starts.forEach((f) => f()) },
   }
@@ -218,5 +219,6 @@ describe('measuring the delay', () => {
     const second = pocket.calibrate()
     pocket.stop()
     expect(await second).toBeUndefined()
+    expect(engine.stopCalibration).toHaveBeenCalled()
   })
 })

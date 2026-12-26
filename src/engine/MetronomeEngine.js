@@ -37,6 +37,7 @@ export class MetronomeEngine {
     this.grid = []        // times of recent clicks, sounded or not, for the pocket meter
     this.preview = []     // sounds of an audition or a calibration
     this.previewTimers = [] // …and the ticks that draw it
+    this.measuredBy = 0   // when the last calibration click will have been heard
     this.tape = new Tape()
     this.take = null      // the last bars of the run that has just ended, cut from the tape
     this.replaying = null // set while a take is being played back
@@ -93,13 +94,12 @@ export class MetronomeEngine {
       if (!Ctx) return null
       this.ctx = new Ctx({ latencyHint: 'interactive' })
       claimPlayback()
-      this.player = new Player(this.ctx)
+      this.player = new Player(this.ctx, this.cfg?.level)
       this.bank.open(this.ctx, this._wanted())
       this.tone = new ReferenceTone(this.ctx, this.player.output)
       this.clock = createClock(() => this._schedule())
       // A phone call or an alarm takes the audio away; it has to be asked for again afterwards.
       this.ctx.onstatechange = () => this.wake()
-      if (this.cfg) this.player.setLevel(this.cfg.level)
     }
     this.wake()
     return this.ctx
@@ -118,7 +118,7 @@ export class MetronomeEngine {
     this.stop()
     this.bank.close()
     if (!this.ctx) return
-    this.stopAudition()
+    this._cutPreview()
     this.clock.dispose()
     this.ctx.onstatechange = null
     this.ctx.close?.()
@@ -147,7 +147,8 @@ export class MetronomeEngine {
   // was being auditioned.
   audition(kind = 'down') {
     const ctx = this.unlock()
-    this.stopAudition()
+    if (this._measuring) return
+    this._cutPreview()
     if (!ctx || this.running || !this.cfg) return
     this.preview.push(this._sound(clickSound(this.cfg, kind), ctx.currentTime + 0.02))
     this._emit({ time: 0, bar: 0, beat: 0, sub: 0, at: 0, kind, silent: null, count: false })
@@ -156,7 +157,8 @@ export class MetronomeEngine {
   // One bar of the chosen groove, so it can be heard, and seen, while choosing it.
   auditionGroove() {
     const ctx = this.unlock()
-    this.stopAudition()
+    if (this._measuring) return
+    this._cutPreview()
     const groove = this.cfg && this._groove()
     if (!ctx || this.running || !groove) return
     const dur = 60 / this.cfg.bpm
@@ -173,7 +175,21 @@ export class MetronomeEngine {
     }
   }
 
+  // Nothing is auditioned while the delay is being measured: it would cut off the clicks being listened for.
+  get _measuring() {
+    return Boolean(this.ctx) && this.ctx.currentTime < this.measuredBy
+  }
+
   stopAudition() {
+    if (!this._measuring) this._cutPreview()
+  }
+
+  stopCalibration() {
+    if (this._measuring) this._cutPreview()
+  }
+
+  _cutPreview() {
+    this.measuredBy = 0
     this.previewTimers.forEach(clearTimeout)
     this.previewTimers = []
     if (this.preview.length) this.player?.silence(this.preview)
@@ -184,9 +200,10 @@ export class MetronomeEngine {
   // metronome cuts them off. Returns the times they were scheduled for.
   calibrationClicks(count = 8, gapSec = 0.3) {
     const ctx = this.unlock()
-    this.stopAudition()
+    this._cutPreview()
     if (!ctx || this.running) return []
     const first = ctx.currentTime + 0.25
+    this.measuredBy = first + count * gapSec
     return Array.from({ length: count }, (_, i) => {
       const time = first + i * gapSec
       this.preview.push(this._sound({ voice: 'click', kind: 'down', group: 'voice:click', level: 1 }, time))
@@ -231,7 +248,7 @@ export class MetronomeEngine {
 
   // What a run and a playback have in common when they begin.
   _begin() {
-    this.stopAudition()
+    this._cutPreview()
     this.running = true
     this.queue = []
     this.beats = []

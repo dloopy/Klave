@@ -449,4 +449,26 @@ describe('MetronomeEngine', () => {
     expect(ticks.length).toBe(seen)
     vi.useRealTimers()
   })
+
+  it('an audition waits while the delay is being measured, instead of cutting its clicks off', () => {
+    engine.configure(config({}))
+    engine.calibrationClicks(8, 0.3)
+    ctx.currentTime = 1
+    engine.audition()
+    engine.stopAudition()
+    engine.configure(config({ groove: { id: 'rock' } }))
+    engine.auditionGroove()
+    expect(ctx.played).toHaveLength(8)
+    expect(ctx.played.some((p) => p.stopped)).toBe(false)
+    engine.stopCalibration() // left: nobody is listening for them any more
+    expect(ctx.played.filter((p) => p.stopped).length).toBeGreaterThan(4)
+    engine.audition()
+    expect(ctx.played).toHaveLength(9)
+  })
+
+  it('the very first sound is already at the level that is set', () => {
+    engine.configure(config({ level: 5 }))
+    engine.audition()
+    expect(engine.player.output.gain.at(0.02)).toBeCloseTo(0.0025, 6)
+  })
 })

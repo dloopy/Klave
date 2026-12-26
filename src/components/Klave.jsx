@@ -81,12 +81,13 @@ export function Klave() {
   // ── The wheel goes back to tempo when a setting is left alone ──────────────
   // Pocket and the tuner are watched, not set, so their pages stay until they are closed. A page also
   // stays while the keyboard is on something in it, which would otherwise vanish under the player.
+  // (A finger leaves the focus behind too, but not visibly.)
   const armReturn = useCallback(() => {
     clearTimeout(returnTimer.current)
     const open = now.current.focus
     if (open && getKey(open.key).sticky) return
     returnTimer.current = setTimeout(() => {
-      if (document.activeElement?.closest('.screen')) armReturn()
+      if (document.activeElement?.closest('.screen :focus-visible')) armReturn()
       else setFocus(null)
     }, RETURN_MS)
   }, [])

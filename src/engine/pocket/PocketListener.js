@@ -129,7 +129,10 @@ export class PocketListener extends WorkletListener {
     })
     this.collecting = null
     this._configure()
-    if (!finished) return undefined
+    if (!finished) {
+      this.engine.stopCalibration()
+      return undefined
+    }
 
     // Pair each click with the first arrival after it, within half a second.
     const delays = []

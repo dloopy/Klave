@@ -5,7 +5,7 @@ import { useAudition } from '../hooks/useAudition'
 import { useListener } from '../hooks/useListener'
 import { useRotary } from '../hooks/useRotary'
 import { digitOf } from '../hooks/useShortcuts'
-import { zoomBetween } from '../hooks/useStageScale'
+import { useStageScale, zoomAtFirst, zoomBetween } from '../hooks/useStageScale'
 import { beatClock, useFrame } from '../components/scenes/frame'
 import { DEFAULTS, loadSettings, saveSettings } from '../state/settings'
 import html from '../../index.html?raw'
@@ -87,14 +87,39 @@ describe('the wheel', () => {
 })
 
 describe('the size of the device', () => {
-  const view = { width: 1440, height: 800, outer: 1440, ratio: 2, mouse: true }
+  const view = { width: 1440, height: 800, outerWidth: 1440, outerHeight: 900, screen: 1440, ratio: 2, mouse: true }
+
   it('knows zooming from resizing', () => {
-    expect(zoomBetween(view, { width: 960, height: 533, outer: 1440, ratio: 3, mouse: true })).toBeCloseTo(1.5)
-    expect(zoomBetween(view, { width: 960, height: 533, outer: 1440, ratio: 2, mouse: true })).toBeCloseTo(1.5) // Safari
-    expect(zoomBetween(view, { width: 960, height: 800, outer: 960, ratio: 2, mouse: true })).toBe(1)  // a narrower window
-    expect(zoomBetween(view, { width: 1000, height: 800, outer: 1440, ratio: 2, mouse: true })).toBe(1) // a side panel
-    expect(zoomBetween(view, { ...view, ratio: 1 })).toBe(1) // moved to another screen
-    expect(zoomBetween({ ...view, width: 400, height: 710 }, { width: 320, height: 568, outer: 1440, ratio: 2, mouse: false })).toBe(1) // a phone settling its page
+    const to = (change) => zoomBetween(view, { ...view, ...change })
+    expect(to({ width: 960, height: 533, ratio: 3 })).toBeCloseTo(1.5) // Chrome
+    expect(to({ width: 960, height: 533 })).toBeCloseTo(1.5) // Safari
+    expect(to({ width: 960, height: 533, ratio: 3, outerWidth: 960, screen: 960 })).toBeCloseTo(1.5) // Firefox
+    expect(to({ width: 960, outerWidth: 960 })).toBe(1) // a narrower window
+    expect(to({ width: 1000 })).toBe(1) // a side panel
+    expect(to({ width: 960, height: 533, ratio: 3, outerWidth: 960, screen: 1707 })).toBe(1) // a denser monitor
+    expect(zoomBetween({ ...view, width: 400, height: 710, mouse: false }, { ...view, width: 320, height: 568, mouse: false })).toBe(1) // a phone settling its page
+  })
+
+  it('knows a page that opens already zoomed', () => {
+    expect(zoomAtFirst(view)).toBe(1)
+    expect(zoomAtFirst({ ...view, width: 960, height: 533 })).toBeCloseTo(1.5)
+    expect(zoomAtFirst({ ...view, width: 1140 })).toBe(1) // beside a side panel
+    expect(zoomAtFirst({ ...view, width: 960, mouse: false })).toBe(1)
+  })
+
+  it('zooming out and back leaves it as it was', () => {
+    const look = (zoom) => {
+      Object.entries({ innerWidth: 1440 / zoom, innerHeight: 800 / zoom, outerWidth: 1440, outerHeight: 900, devicePixelRatio: 2 * zoom })
+        .forEach(([k, value]) => vi.stubGlobal(k, Math.round(value * 100) / 100))
+    }
+    look(1)
+    const { result } = renderHook(() => useStageScale({ width: 400, height: 740 }))
+    const before = result.current
+    for (const zoom of [0.9, 0.8, 0.9, 1]) act(() => { look(zoom); window.dispatchEvent(new Event('resize')) })
+    expect(result.current).toBeCloseTo(before, 2)
+    act(() => { look(1.5); window.dispatchEvent(new Event('resize')) })
+    expect(result.current * 1.5).toBeCloseTo(before * 1.5, 2) // half as large again to the eye
+    vi.unstubAllGlobals()
   })
 })
 
@@ -103,6 +128,8 @@ describe('digits', () => {
     expect(digitOf({ code: 'Digit1', key: '&' })).toBe('1')
     expect(digitOf({ code: 'Numpad7', key: '7' })).toBe('7')
     expect(digitOf({ key: '4' })).toBe('4')
+    expect(digitOf({ code: 'Numpad9', key: 'PageUp' })).toBeNull() // Num Lock off
+    expect(digitOf({ code: 'Numpad2', key: 'ArrowDown' })).toBeNull()
     expect(digitOf({ code: 'KeyT', key: 't' })).toBeNull()
   })
 })

@@ -4,9 +4,10 @@ import { SETUP_COUNT } from '../state/setups'
 import { createHold } from './hold'
 
 // The number a key stands for, wherever the layout puts its digits: a French keyboard needs Shift
-// for them, so the place of the key counts, not the character it types.
+// for them, so the place of the key counts, not the character it types. The keypad is different: with
+// Num Lock off its digits are Home, End and the arrows, so there it is the character that counts.
 export function digitOf(e) {
-  const place = /^(?:Digit|Numpad)([0-9])$/.exec(e.code ?? '')
+  const place = /^Digit([0-9])$/.exec(e.code ?? '')
   return place ? place[1] : /^[0-9]$/.test(e.key) ? e.key : null
 }
 
