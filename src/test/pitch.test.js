@@ -6,20 +6,20 @@ const cents = (hz, by) => hz * 2 ** (by / 1200)
 
 // A steady tone with the overtones of a plucked string. `stiff` sharpens the overtones a little, as
 // real strings do; `noise` adds a hiss at that level; `partials` picks which overtones are present.
-function tone(hz, seconds, { stiff = 0, noise = 0, partials = [1, 2, 3, 4, 5, 6], amp = 0.2 } = {}) {
-  const out = new Float32Array(Math.round(SR * seconds))
+function tone(hz, seconds, { stiff = 0, noise = 0, partials = [1, 2, 3, 4, 5, 6], amp = 0.2, sr = SR } = {}) {
+  const out = new Float32Array(Math.round(sr * seconds))
   const rand = seeded(11)
   for (let i = 0; i < out.length; i++) {
     let v = 0
-    for (const h of partials) v += Math.sin(2 * Math.PI * hz * h * Math.sqrt(1 + stiff * h * h) * (i / SR)) / h
+    for (const h of partials) v += Math.sin(2 * Math.PI * hz * h * Math.sqrt(1 + stiff * h * h) * (i / sr)) / h
     out[i] = amp * v + (rand() * 2 - 1) * noise
   }
   return out
 }
 
 // Runs the tracker in 128-sample blocks, as the audio thread does, and returns its last reading.
-function listen(signal) {
-  const tracker = new PitchTracker(SR)
+function listen(signal, sr = SR) {
+  const tracker = new PitchTracker(sr)
   let reading = null
   for (let at = 0; at + 128 <= signal.length; at += 128) {
     const fresh = tracker.process(signal.subarray(at, at + 128))
@@ -71,6 +71,16 @@ describe('PitchTracker', () => {
       const played = cents(hz, off)
       const reading = listen(tone(played, 2))
       expect(Math.abs(centsBetween(reading.hz, played))).toBeLessThan(0.01)
+    }
+  })
+
+  it.each([44100, 88200, 96000, 176400, 192000])('is as exact on an interface running at %i Hz', (sr) => {
+    for (const hz of [STRINGS['low B'], STRINGS.G]) {
+      const played = cents(hz, -0.37)
+      // A 47 kHz whistle, as some interfaces have: above hearing, and it must not fold down into the bass.
+      const signal = tone(played, 1.5, { sr })
+      if (sr > 100000) for (let i = 0; i < signal.length; i++) signal[i] += 0.05 * Math.sin((2 * Math.PI * 47000 * i) / sr)
+      expect(Math.abs(centsBetween(listen(signal, sr).hz, played))).toBeLessThan(0.01)
     }
   })
 

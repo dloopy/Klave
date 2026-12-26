@@ -87,13 +87,14 @@ describe('the wheel', () => {
 })
 
 describe('the size of the device', () => {
-  const view = { width: 1440, height: 800, outer: 1440, ratio: 2 }
+  const view = { width: 1440, height: 800, outer: 1440, ratio: 2, mouse: true }
   it('knows zooming from resizing', () => {
-    expect(zoomBetween(view, { width: 960, height: 533, outer: 1440, ratio: 3 })).toBeCloseTo(1.5)
-    expect(zoomBetween(view, { width: 960, height: 533, outer: 1440, ratio: 2 })).toBeCloseTo(1.5) // Safari
-    expect(zoomBetween(view, { width: 960, height: 800, outer: 960, ratio: 2 })).toBe(1)  // a narrower window
-    expect(zoomBetween(view, { width: 1000, height: 800, outer: 1440, ratio: 2 })).toBe(1) // a side panel
+    expect(zoomBetween(view, { width: 960, height: 533, outer: 1440, ratio: 3, mouse: true })).toBeCloseTo(1.5)
+    expect(zoomBetween(view, { width: 960, height: 533, outer: 1440, ratio: 2, mouse: true })).toBeCloseTo(1.5) // Safari
+    expect(zoomBetween(view, { width: 960, height: 800, outer: 960, ratio: 2, mouse: true })).toBe(1)  // a narrower window
+    expect(zoomBetween(view, { width: 1000, height: 800, outer: 1440, ratio: 2, mouse: true })).toBe(1) // a side panel
     expect(zoomBetween(view, { ...view, ratio: 1 })).toBe(1) // moved to another screen
+    expect(zoomBetween({ ...view, width: 400, height: 710 }, { width: 320, height: 568, outer: 1440, ratio: 2, mouse: false })).toBe(1) // a phone settling its page
   })
 })
 
