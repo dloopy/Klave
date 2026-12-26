@@ -36,9 +36,10 @@
       "author": { "@type": "Person", "@id": "https://www.danisosa.com/#person", "name": "Daniel Sosa", "url": "https://www.danisosa.com" }
     }
   </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600&family=Barlow+Condensed:wght@200;400;500&display=swap" rel="stylesheet">
+  <!-- The finish the player chose, before anything is painted. vercel.json allows this script by its hash. -->
+  <script>try { document.documentElement.dataset.finish = JSON.parse(localStorage.getItem('pulse-state-v3')).finish } catch {}</script>
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource/barlow/files/barlow-latin-600-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-500-normal.woff2">
 </head>
 <body>
   <div id="root"></div>

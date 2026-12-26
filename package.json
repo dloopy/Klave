@@ -8,10 +8,13 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest",
+    "check": "vitest run",
     "test:ui": "vitest --ui",
     "eval:tuner": "vite-node tools/tuner-eval.js --"
   },
   "dependencies": {
+    "@fontsource/barlow": "^6.0.0",
+    "@fontsource/barlow-condensed": "^6.0.0",
     "@vercel/analytics": "^2.0.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

@@ -1,11 +1,8 @@
 // The small drawings beside each setting. Like the string, each one is driven by the audio clock
 // and shows what the setting does, moving, rather than naming it.
 import { useEffect, useRef } from 'react'
-import {
-  TONE_NOTES, centsFromNote, climbSteps, grouping, midiToHz, nearestNote, pocketStats, tickOffsets, tonePosition,
-} from '../../engine/music'
-import { HIT, beatClock, clamp01, lerp, smooth, spring, useFrame } from './frame'
-import { createTunerFace } from '../../engine/tuner/tunerFace'
+import { TONE_NOTES, climbSteps, grouping, pocketStats, tickOffsets, tonePosition } from '../../engine/music'
+import { HIT, beatClock, clamp01, lerp, prefersStillness, smooth, spring, useFrame } from './frame'
 
 // ── Climb: a staircase of tempos, and the ball that climbs it ────────────────
 // Every tread is one tempo. The ball rolls along a tread as its bars go by, then hops to the next.
@@ -21,11 +18,13 @@ function stairGeometry(steps, w, h) {
   return { d, treads, tw, yOf, rising }
 }
 
-export function ClimbScene({ engine, from, climb, x, y, w, h, labels = false }) {
+export function ClimbScene({ engine, running, from, climb, x, y, w, h, labels = false }) {
   const ballRef = useRef(null)
   const steps = climbSteps(from, climb)
   const geo = stairGeometry(steps, w, h)
   const preview = useRef(0)
+  // Stopped, on its own page, the ball walks the whole climb to show what it does. Elsewhere it waits.
+  const showing = !running && labels && !prefersStillness()
 
   useFrame((t, dt) => {
     const pos = engine.position()
@@ -35,8 +34,8 @@ export function ClimbScene({ engine, from, climb, x, y, w, h, labels = false }) 
       const n = engine.cfg.meter.n
       const done = index >= steps.length - 1 ? 0.5 : (pos.climbBar + (pos.beat + pos.frac) / n) / pos.climbEvery
       at = index + clamp01(done)
-    } else if (labels) {
-      // Stopped, on its own page: walk the whole climb once every few seconds to show what it does.
+    } else if (showing) {
+      // Once every few seconds.
       preview.current = (preview.current + dt * Math.max(1.2, steps.length / 3.5)) % (steps.length + 1.5)
       at = Math.min(steps.length - 0.5, preview.current)
     } else {
@@ -50,7 +49,7 @@ export function ClimbScene({ engine, from, climb, x, y, w, h, labels = false }) 
     const bx = (tread + Math.min(along, 0.9) / 0.9 * 0.82 + 0.09 + hop * 0.2) * geo.tw
     const by = lerp(geo.yOf(tread), geo.yOf(Math.min(geo.treads - 1, tread + 1)), hop) - 4.6 - Math.sin(Math.PI * hop) * 7
     ballRef.current?.setAttribute('transform', `translate(${Math.min(w - 3, bx).toFixed(2)} ${by.toFixed(2)})`)
-  })
+  }, running || showing)
 
   return (
     <g className="climb-scene" transform={`translate(${x} ${y})`}>
@@ -241,14 +240,15 @@ export function ToneScene({ note, on, x, y, w = 134 }) {
   // Strings from the top: G, D, A, E, as a player sees the neck in a diagram.
   const rowOf = (index) => 20 + (3 - index) * 15
   const fy = rowOf(stringIndex)
+  const ringing = on && !prefersStillness()
   const stop = fret === 0 ? 10 : fretX(fret) - (w - 14) / FRETS / 2
 
   useFrame((t) => {
     if (!ringRef.current) return
     // The sounding length of the string, from the finger to the end of the drawing, swings as a loop.
-    const swing = on ? Math.sin(t * 46) * 3.2 : 0
+    const swing = ringing ? Math.sin(t * 46) * 3.2 : 0
     ringRef.current.setAttribute('d', `M${stop} ${fy}Q${(stop + w) / 2} ${fy + swing * 2} ${w} ${fy}`)
-  })
+  }, ringing)
 
   return (
     <g className="tone-scene" transform={`translate(${x} ${y})`}>
@@ -319,137 +319,6 @@ export function InputMeter({ levelRef, x, y, w = 60 }) {
     <g className="input-meter" transform={`translate(${x} ${y})`}>
       <rect className="meter-track" width={w} height="3" rx="1.5" />
       <rect ref={ref} className="meter-fill" width="0" height="3" rx="1.5" />
-    </g>
-  )
-}
-
-// ── Tuner ────────────────────────────────────────────────────────────────────
-// Redrawn every frame from the latest reading; what to show is decided in `tunerFace.js`. Two faces
-// on the same measurement: a needle on a scale of cents, and a strobe, whose bands drift left when
-// the note is flat and right when it is sharp, and stand still when it is in tune. Each band down
-// runs twice as fast as the one above, so the bottom one shows a tenth of a cent the needle cannot.
-const SCALE = { x0: 116, x1: 330, y: 128 }
-const SCALE_MID = (SCALE.x0 + SCALE.x1) / 2
-// The needle's scale is opened up around the middle, where tuning happens: a cent either side is
-// 11 px, three cents a quarter of the way out, and the ends still reach fifty.
-const SCALE_SPREAD = 3
-const centsToX = (c) => {
-  const k = Math.min(1, Math.log1p(Math.abs(c) / SCALE_SPREAD) / Math.log1p(50 / SCALE_SPREAD))
-  return Math.sign(c) * k * ((SCALE.x1 - SCALE.x0) / 2)
-}
-const TICKS = [0, 1, 2, 3, 5, 10, 20, 30, 50]
-const NUMBERED = [5, 10]
-const BANDS = [0, 1, 2, 3]
-const SEGMENT = 26        // width of one light-and-dark pair of a strobe band
-const IN_TUNE_CENTS = 1   // drawn zone; tunerFace lights up within the same
-
-// "+3.2", "−0.41", and a plain "0.00" when it rounds to nothing either way.
-const signed = (value, digits) => {
-  const text = Math.abs(value).toFixed(digits)
-  return Number(text) === 0 ? text : `${value < 0 ? '−' : '+'}${text}`
-}
-
-export function TunerScene({ readingRef, mode, target, a4 }) {
-  const root = useRef(null)
-  const note = useRef(null)
-  const sharp = useRef(null)
-  const octave = useRef(null)
-  const cents = useRef(null)
-  const hertz = useRef(null)
-  const needle = useRef(null)
-  const flat = useRef(null)
-  const sharpWord = useRef(null)
-  const bands = useRef([])
-  const state = useRef({ face: createTunerFace(), shown: spring(190, 22), drift: [0, 0, 0, 0], name: '' })
-  // A new A4 or a new target note names notes differently: start the glass afresh.
-  useEffect(() => { state.current.face = createTunerFace() }, [target, a4])
-
-  useFrame((t, dt) => {
-    const s = state.current
-    // `target` counts semitones from E; a pitch class counts from C.
-    const place = (hz) => (target < 0 ? nearestNote(hz, a4) : centsFromNote(hz, (4 + target) % 12, a4))
-    const face = s.face.update(readingRef.current, performance.now(), place)
-    if (root.current) {
-      root.current.dataset.state = face.state
-      root.current.dataset.live = face.state === 'live' ? 'true' : 'false'
-      root.current.dataset.tuned = face.tuned ? 'true' : 'false'
-    }
-    // Which way the note is off, in words, so the player knows which way to turn the peg.
-    const side = face.cents === null || Math.abs(face.cents) <= IN_TUNE_CENTS ? '' : face.cents < 0 ? 'flat' : 'sharp'
-    flat.current?.setAttribute('data-active', side === 'flat' ? 'true' : 'false')
-    sharpWord.current?.setAttribute('data-active', side === 'sharp' ? 'true' : 'false')
-    const label = face.note ? `${face.note.name}${face.note.octave}` : ''
-    if (label !== s.name) {
-      s.name = label
-      if (note.current) note.current.textContent = face.note ? face.note.name[0] : '–'
-      if (sharp.current) sharp.current.textContent = face.note?.name.length > 1 ? '♯' : ''
-      if (octave.current) octave.current.textContent = face.note ? String(face.note.octave) : ''
-    }
-    const settled = face.cents !== null
-    if (cents.current) cents.current.textContent = settled ? signed(face.cents, 1) : face.note ? '…' : ''
-    const hz = settled ? midiToHz(face.note.midi, a4) * 2 ** (face.cents / 1200) : null
-    if (hertz.current) hertz.current.textContent = hz ? `${hz.toFixed(hz < 100 ? 2 : 1)} Hz` : ''
-
-    // The needle stays where it was while a new note settles and after the note ends.
-    if (settled) {
-      const shown = s.shown.step(Math.max(-50, Math.min(50, face.cents)), dt)
-      needle.current?.setAttribute('transform', `translate(${centsToX(shown).toFixed(2)} 0)`)
-    }
-
-    // The strobe: each band moves at the difference between what is played and what is wanted,
-    // and stands still when nothing is being measured.
-    const wrong = face.state === 'live' ? hz - midiToHz(face.note.midi, a4) : 0
-    BANDS.forEach((b) => {
-      s.drift[b] = (s.drift[b] + wrong * 2 ** b * dt * SEGMENT) % SEGMENT
-      bands.current[b]?.setAttribute('patternTransform', `translate(${s.drift[b].toFixed(2)} 0)`)
-    })
-  })
-
-  return (
-    <g ref={root} className="tuner-scene" data-state="idle" data-live="false" data-tuned="false" data-mode={mode}>
-      <text ref={note} className="s-big tuner-note" x={23} y={140} style={{ fontSize: 80 }}>–</text>
-      <text ref={sharp} className="tuner-sharp" x={64} y={100} />
-      <text ref={octave} className="tuner-octave" x={66} y={140} />
-      <text ref={cents} className="tuner-cents" x={SCALE.x0} y={100} />
-      <text className="s-mini" x={SCALE.x0 + 66} y={100}>cents</text>
-      <text ref={hertz} className="s-mini" x={SCALE.x1} y={100} textAnchor="end" />
-
-      {mode === 'needle' ? (
-        <g className="tuner-needle-view">
-          <path className="tuner-zone" d={`M${SCALE_MID - centsToX(IN_TUNE_CENTS)} ${SCALE.y - 14}h${centsToX(IN_TUNE_CENTS) * 2}v20h${-centsToX(IN_TUNE_CENTS) * 2}z`} />
-          <path className="scene-line is-faint" d={`M${SCALE.x0} ${SCALE.y}H${SCALE.x1}`} />
-          {TICKS.flatMap((c) => (c === 0 ? [0] : [-c, c])).map((c) => (
-            <path key={c} className={c === 0 ? 'scene-line' : 'scene-tick'} d={`M${SCALE_MID + centsToX(c)} ${SCALE.y}v${c === 0 ? -12 : NUMBERED.includes(Math.abs(c)) || Math.abs(c) === 50 ? -7 : -4}`} />
-          ))}
-          {NUMBERED.flatMap((c) => [-c, c]).map((c) => (
-            <text key={c} className="s-mini" x={SCALE_MID + centsToX(c)} y={SCALE.y + 15} textAnchor="middle">{Math.abs(c)}</text>
-          ))}
-          <text ref={flat} className="s-mini" x={SCALE.x0} y={SCALE.y + 15}>flat</text>
-          <text className="s-mini" x={SCALE_MID} y={SCALE.y + 15} textAnchor="middle">0</text>
-          <text ref={sharpWord} className="s-mini" x={SCALE.x1} y={SCALE.y + 15} textAnchor="end">sharp</text>
-          <g ref={needle}>
-            <path className="tuner-needle" d={`M${SCALE_MID} ${SCALE.y + 4}V${SCALE.y - 17}`} />
-            <circle className="tuner-needle-head" cx={SCALE_MID} cy={SCALE.y - 20} r="3.2" />
-          </g>
-        </g>
-      ) : (
-        <g className="tuner-strobe-view">
-          <defs>
-            {BANDS.map((b) => (
-              <pattern key={b} id={`strobe-${b}`} ref={(el) => { bands.current[b] = el }} width={SEGMENT} height="12" patternUnits="userSpaceOnUse">
-                <rect width={SEGMENT / 2} height="12" />
-              </pattern>
-            ))}
-            <clipPath id="strobe-window"><rect x={SCALE.x0} y="107" width={SCALE.x1 - SCALE.x0} height="38" rx="4" /></clipPath>
-          </defs>
-          <g clipPath="url(#strobe-window)">
-            {BANDS.map((b) => (
-              <rect key={b} className="strobe-band" x={SCALE.x0 - SEGMENT} y={107 + b * 10} width={SCALE.x1 - SCALE.x0 + SEGMENT * 2} height="8" fill={`url(#strobe-${b})`} />
-            ))}
-          </g>
-          <path className="strobe-mark" d={`M${SCALE_MID} 105v-3M${SCALE_MID} 147v2`} />
-        </g>
-      )}
     </g>
   )
 }

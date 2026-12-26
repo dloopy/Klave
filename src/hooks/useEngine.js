@@ -44,11 +44,21 @@ export function useEngine(config) {
     return () => cancelAnimationFrame(raf)
   }, [engine, running])
 
-  // Coming back to the tab: the browser may have paused the audio while it was hidden.
+  // Have the sounds rendered before the first press asks for them, without delaying the page.
   useEffect(() => {
-    const wake = () => { if (document.visibilityState === 'visible' && engine.running) engine.unlock() }
-    document.addEventListener('visibilitychange', wake)
-    return () => document.removeEventListener('visibilitychange', wake)
+    const later = globalThis.requestIdleCallback ?? ((fn) => setTimeout(fn, 200))
+    const forget = globalThis.cancelIdleCallback ?? clearTimeout
+    const id = later(() => engine.prepare())
+    return () => forget(id)
+  }, [engine])
+
+  // The browser may have paused the audio while the page was hidden, or a phone call taken it. It is
+  // asked for on coming back, and if that is not allowed, by the next touch or key.
+  useEffect(() => {
+    const wake = () => engine.wake()
+    const moments = [[document, 'visibilitychange'], [window, 'pageshow'], [window, 'pointerdown'], [window, 'keydown']]
+    moments.forEach(([target, type]) => target.addEventListener(type, wake, true))
+    return () => moments.forEach(([target, type]) => target.removeEventListener(type, wake, true))
   }, [engine])
 
   // Keep the display awake while the click runs: the player's hands are on the instrument.

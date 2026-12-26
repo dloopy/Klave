@@ -189,20 +189,3 @@ export function onsetLead(x, sr) {
   for (let i = 0; i < x.length; i++) if (env[i] >= top / 2) return i / sr
   return 0
 }
-
-// Where the energy sits, in Hz: a rough number for how bright a sound is.
-export function centroid(x, sr) {
-  let num = 0
-  let den = 0
-  const size = 2048
-  for (let k = 1; k < size / 2; k++) {
-    let re = 0
-    let im = 0
-    const w = (2 * Math.PI * k) / size
-    for (let i = 0; i < Math.min(size, x.length); i++) { re += x[i] * Math.cos(w * i); im -= x[i] * Math.sin(w * i) }
-    const mag = re * re + im * im
-    num += ((k * sr) / size) * mag
-    den += mag
-  }
-  return den ? num / den : 0
-}

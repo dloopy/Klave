@@ -5,9 +5,12 @@
 // pressing one switches it on and shows its settings; pressing it again while they show switches it off.
 //
 // A field's `min` and `max` are numbers, or functions of (settings, runtime) for lists whose length is
-// only known while running. `runtime` is { inputs: [{ deviceId, label }] }, the audio inputs present.
+// only known while running. `runtime` is what is true now but not a setting:
+//   inputs: [{ deviceId, label }], the audio inputs present
+//   opened: the name of the input being listened to, or ''
+//   delay:  the browser's own estimate, in ms, of the time from click to input, or null
 import { FOLLOW, activeGroove, groovesFor } from '../engine/grooves'
-import { guessSource } from '../engine/input/AudioInput'
+import { resolveSource } from '../engine/input/AudioInput'
 import {
   MAX_A4, MAX_BPM, MAX_GAP_BARS, MAX_PER, MAX_SWING, METERS, MIN_A4, MIN_BPM, MIN_GAP_BARS, MIN_PER, MIN_SWING, SHIFTS,
   TONE_NOTES, clamp, divisionName, getMeter, grouping, resizeGap, swingApplies, toneFrequency, tonePosition,
@@ -66,13 +69,17 @@ const inputField = {
   },
 }
 
+// The input being listened to, by the name it gave when it opened; until then, the one that is chosen.
 export function inputLabel(s, rt) {
-  return inputField.show(s, rt).value
+  return rt?.opened || inputField.show(s, rt).value
 }
+
+// The time from click to input in force: measured or set by the player, or else what the browser says.
+export const pocketDelay = (s, rt) => s.pocket.latency ?? clamp(rt?.delay ?? 0, ...LIMITS.latency)
 
 // Whether Pocket treats the input as a microphone or a cable, once "auto" has been resolved.
 export function pocketSource(s, rt) {
-  return s.pocket.source === 'auto' ? guessSource(inputLabel(s, rt)) : s.pocket.source
+  return resolveSource(s.pocket.source, inputLabel(s, rt))
 }
 
 export const KEYS = [
@@ -221,9 +228,9 @@ export const KEYS = [
     fields: [
       {
         id: 'latency', tab: 'Delay', min: LIMITS.latency[0], max: LIMITS.latency[1], detent: 6, coarse: 10,
-        read: (s) => s.pocket.latency ?? 0,
+        read: pocketDelay,
         write: (s, v) => ({ ...s, pocket: { ...s.pocket, latency: v } }),
-        show: (s) => ({ value: String(s.pocket.latency ?? 0), unit: 'ms', note: 'Time from the click to your input' }),
+        show: (s, rt) => ({ value: String(pocketDelay(s, rt)), unit: 'ms', note: 'Time from the click to your input' }),
       },
       inputField,
       {

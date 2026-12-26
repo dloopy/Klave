@@ -2,12 +2,18 @@
 // moves on screen is what is being heard.
 import { useEffect, useRef } from 'react'
 
-// Calls `draw(seconds, deltaSeconds)` on every frame while the component is mounted.
-// `draw` may change between renders; the latest one is always used.
-export function useFrame(draw) {
+// Whether the player has asked their device for less movement. Klave then keeps the movement that is
+// the point of it, the click being drawn while it runs, and drops the rest.
+const stillness = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
+export const prefersStillness = () => stillness?.matches ?? false
+
+// Calls `draw(seconds, deltaSeconds)` on every frame while the component is mounted and `moving`;
+// when it is not, once for each change. `draw` may change between renders; the latest is always used.
+export function useFrame(draw, moving = true) {
   const latest = useRef(draw)
   latest.current = draw
   useEffect(() => {
+    if (!moving) return undefined
     let raf = 0
     let last = 0
     const frame = (ms) => {
@@ -18,7 +24,8 @@ export function useFrame(draw) {
     }
     raf = requestAnimationFrame(frame)
     return () => cancelAnimationFrame(raf)
-  }, [])
+  }, [moving])
+  useEffect(() => { if (!moving) latest.current(performance.now() / 1000, 0) })
 }
 
 // Where the beat is. While the click runs this is the engine's own position; while it is stopped,
@@ -26,7 +33,7 @@ export function useFrame(draw) {
 export function beatClock(engine, bpm) {
   const pos = engine.position()
   if (pos.running) return { ...pos, live: true }
-  const beats = (performance.now() / 1000) * (bpm / 60)
+  const beats = prefersStillness() ? 0 : (performance.now() / 1000) * (bpm / 60)
   return { running: false, live: false, beat: Math.floor(beats), frac: beats % 1, bar: 0, nextSounds: true, phase: 'idle' }
 }
 

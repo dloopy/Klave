@@ -1,5 +1,5 @@
 import { sanitize } from '../state/settings'
-import { FACTORY, SETUP_COUNT, STORAGE_KEY, applySetup, describeSetup, loadSetups, matchesSetup, saveSetups, toSetup } from '../state/setups'
+import { FACTORY, SETUP_COUNT, STORAGE_KEY, applySetup, describeSetup, loadSetups, matchesSetup, storeSetup, toSetup } from '../state/setups'
 
 const base = sanitize()
 
@@ -47,12 +47,26 @@ describe('setups', () => {
 
   it("saves and loads the player's own, keeping the factory in slots never stored", () => {
     const mine = toSetup(sanitize({ bpm: 77, meter: '7/8', shift: 3 }))
-    const setups = [...FACTORY]
-    setups[2] = mine
-    saveSetups(setups)
+    expect(storeSetup(2, mine, FACTORY)[2]).toEqual(mine)
     expect(loadSetups()[2]).toEqual(mine)
     expect(loadSetups()[0]).toEqual(FACTORY[0])
     expect(describeSetup(mine)).toBe('Click · 7/8 · 77')
+  })
+
+  it('storing in one tab keeps what another tab has stored since', () => {
+    const [a, b] = [toSetup(sanitize({ bpm: 61 })), toSetup(sanitize({ bpm: 62 }))]
+    const opened = loadSetups() // both tabs opened with the factory setups
+    storeSetup(0, a, opened)
+    const next = storeSetup(1, b, opened)
+    expect(next.slice(0, 2)).toEqual([a, b])
+    expect(loadSetups().slice(0, 2)).toEqual([a, b])
+  })
+
+  it('keeps a setup for this visit when the browser refuses storage', () => {
+    const refused = { getItem() { throw new Error('no') }, setItem() { throw new Error('no') } }
+    const [a, b] = [toSetup(sanitize({ bpm: 61 })), toSetup(sanitize({ bpm: 62 }))]
+    const once = storeSetup(0, a, FACTORY, refused)
+    expect(storeSetup(1, b, once, refused).slice(0, 2)).toEqual([a, b])
   })
 
   it('survives corrupt or outdated saved data', () => {

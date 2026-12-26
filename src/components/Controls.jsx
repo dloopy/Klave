@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef } from 'react'
+import { useHold } from '../hooks/hold'
+
+const isPress = (e) => e.key === 'Enter' || e.key === ' '
 
 // A latching key: pressed once it stays down and hands the wheel to its setting.
 // Dark keys also carry a lamp, lit while their feature is on.
@@ -16,14 +19,23 @@ export function KeyCap({ label, selected, lit, hasLamp, tone, onPress }) {
   )
 }
 
-// A pad big enough to hit without looking, for tapping the tempo in.
+// A pad big enough to hit without looking, for tapping the tempo in. It acts on the way down, like a
+// drum, and passes on when it was touched rather than when the page got round to it.
 export function TapPad({ onTap }) {
+  const touchedAt = useRef(-Infinity)
   return (
     <button
       type="button" className="tap" aria-label="Tap tempo"
-      onPointerDown={(e) => { if (!(e.button > 0)) onTap() }}
-      onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) onTap() }}
+      onPointerDown={(e) => { if (!(e.button > 0)) { touchedAt.current = e.timeStamp; onTap(e.timeStamp) } }}
       onPointerUp={(e) => e.currentTarget.blur()}
+      onKeyDown={(e) => {
+        if (!isPress(e)) return
+        e.preventDefault()
+        if (!e.repeat) onTap(e.timeStamp)
+      }}
+      onKeyUp={(e) => { if (isPress(e)) e.preventDefault() }}
+      // A screen reader or voice control presses it without a finger or a key: a click and nothing else.
+      onClick={(e) => { if (e.detail === 0 && e.timeStamp - touchedAt.current > 500) onTap(e.timeStamp) }}
     >
       <span className="tap-grip" aria-hidden="true" />
       <span className="tap-label">Tap</span>
@@ -31,55 +43,35 @@ export function TapPad({ onTap }) {
   )
 }
 
-const HOLD_MS = 600
-
 // One of the five setup buttons. A press recalls its setup; holding it stores the current one,
 // as on a car radio. A bar fills along the button while it is held, so storing is never a surprise.
 function SetupButton({ index, active, onRecall, onStore }) {
-  const [holding, setHolding] = useState(false)
-  const timer = useRef(0)
-  const stored = useRef(false) // whether this press has already stored
-
-  const begin = () => {
-    stored.current = false
-    setHolding(true)
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => {
-      stored.current = true
-      setHolding(false)
-      onStore(index)
-    }, HOLD_MS)
-  }
-  const cancel = () => {
-    clearTimeout(timer.current)
-    setHolding(false)
-  }
-  const end = () => {
-    if (!holding) return
-    cancel()
-    if (!stored.current) onRecall(index)
-  }
-  useEffect(() => () => clearTimeout(timer.current), [])
-
-  const isPress = (e) => e.key === 'Enter' || e.key === ' '
+  const { holding, begin, end, cancel } = useHold(() => onRecall(index), () => onStore(index))
   return (
     <button
       type="button" className="setup" data-active={active} data-holding={holding}
       aria-label={`Setup ${index + 1}${active ? ', in use' : ''}`}
       aria-description="Press to recall. Hold, or press Shift and Enter, to store the current settings."
-      onPointerDown={(e) => { if (!(e.button > 0)) begin() }}
+      onPointerDown={(e) => {
+        if (e.button > 0) return
+        // A finger is tied to what it touched first; untied, sliding off the button is noticed.
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+        begin()
+      }}
       onPointerUp={(e) => { end(); e.currentTarget.blur() }}
       onPointerLeave={cancel} onPointerCancel={cancel}
       onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
-        if (!isPress(e) || e.repeat) return
+        if (!isPress(e)) return
         e.preventDefault()
+        if (e.repeat) return
         if (e.shiftKey) onStore(index)
         else begin()
       }}
-      onKeyUp={(e) => { if (isPress(e)) end() }}
+      onKeyUp={(e) => { if (isPress(e)) { e.preventDefault(); end() } }}
+      onBlur={cancel}
       // Assistive technology presses a button without a pointer or a key: that is a plain recall.
-      onClick={(e) => { if (e.detail === 0 && !holding && !stored.current) onRecall(index) }}
+      onClick={(e) => { if (e.detail === 0) onRecall(index) }}
     >
       <span className="setup-lamp" />
       <span className="setup-number">{index + 1}</span>

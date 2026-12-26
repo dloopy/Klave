@@ -35,3 +35,9 @@ coverage/
 
 # Recordings made with tools/recorder (a player's own instrument)
 test-audio/
+
+# Pictures kept for reference, made by others
+visual-references/
+
+# Each machine's own Claude Code permissions
+.claude/settings.local.json

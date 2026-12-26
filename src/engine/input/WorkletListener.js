@@ -31,6 +31,11 @@ export class WorkletListener {
     this.lease.source.connect(this.node)
   }
 
+  // The name of the input being listened to, which may not be the one asked for.
+  get label() {
+    return this.lease?.label ?? ''
+  }
+
   stop() {
     this.left.abort()
     if (this.node) {

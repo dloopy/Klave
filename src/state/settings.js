@@ -5,6 +5,7 @@ import {
   METERS, MIN_A4, MIN_BPM, MIN_GAP_BARS, MIN_PER, MIN_SWING, SHIFTS, SILENT, TONE_NOTES, getMeter,
 } from '../engine/music'
 import { DEFAULT_VOICE, VOICES } from '../engine/voices'
+import { readJson, writeJson } from './storage'
 
 // The keys keep the name Klave had before (Pulse): renaming them would wipe every player's settings.
 export const STORAGE_KEY = 'pulse-state-v3'
@@ -129,28 +130,12 @@ export function migrateLegacy(old) {
   }
 }
 
-function read(storage, key) {
-  try {
-    const raw = storage.getItem(key)
-    return raw ? JSON.parse(raw) : null
-  } catch {
-    return null
-  }
+export function loadSettings(storage) {
+  return sanitize(readJson(STORAGE_KEY, storage) ?? migrateLegacy(readJson(LEGACY_KEY, storage)))
 }
 
-export function loadSettings(storage = globalThis.localStorage) {
-  if (!storage) return sanitize()
-  const saved = read(storage, STORAGE_KEY)
-  if (saved) return sanitize(saved)
-  return sanitize(migrateLegacy(read(storage, LEGACY_KEY)))
-}
-
-export function saveSettings(settings, storage = globalThis.localStorage) {
-  try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(settings))
-  } catch {
-    // Storage full or unavailable (private mode): the settings simply last for this visit.
-  }
+export function saveSettings(settings, storage) {
+  writeJson(STORAGE_KEY, settings, storage)
 }
 
 // The accent pattern in force: the player's own for this meter, or the meter's default.

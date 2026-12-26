@@ -4,6 +4,7 @@
 import { activeGroove } from '../engine/grooves'
 import { getVoice } from '../engine/voices'
 import { sanitize } from './settings'
+import { readJson, writeJson } from './storage'
 
 export const SETUP_COUNT = 5
 // Named after Pulse, Klave's old name, like the settings key: renaming it would lose stored setups.
@@ -48,28 +49,20 @@ export const FACTORY = [
   { bpm: 90, voice: 'wood', gap: { on: true, bars: [false, false, true, true], drop: 0 } },
 ].map((setup) => toSetup(sanitize(setup)))
 
-function read(storage) {
-  try {
-    const raw = storage.getItem(STORAGE_KEY)
-    return raw ? JSON.parse(raw) : null
-  } catch {
-    return null
-  }
-}
-
 // Always five. A slot the player has emptied or never filled keeps what the factory put there.
-export function loadSetups(storage = globalThis.localStorage) {
-  const saved = storage ? read(storage) : null
+export function loadSetups(storage) {
+  const saved = readJson(STORAGE_KEY, storage)
   return Array.from({ length: SETUP_COUNT }, (_, i) => {
     const stored = Array.isArray(saved) ? saved[i] : null
     return stored && typeof stored === 'object' ? toSetup(sanitize(stored)) : FACTORY[i]
   })
 }
 
-export function saveSetups(setups, storage = globalThis.localStorage) {
-  try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(setups))
-  } catch {
-    // Storage full or unavailable: the setups last for this visit.
-  }
+// Put a setup in one slot, and return all five. The others are read again first: Klave may be open in
+// two tabs, and storing in one must not bring back what the other has replaced since.
+export function storeSetup(index, setup, setups, storage) {
+  const saved = readJson(STORAGE_KEY, storage)
+  const next = (Array.isArray(saved) ? loadSetups(storage) : setups).map((old, i) => (i === index ? setup : old))
+  writeJson(STORAGE_KEY, next, storage)
+  return next
 }

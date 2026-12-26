@@ -9,8 +9,9 @@ import { accentsFor } from '../state/settings'
 import { StringScene, STRING } from './StringScene'
 import { StrokeNumber, canStroke, strokeWidthOf } from './StrokeNumber'
 import {
-  BeatScene, ClimbScene, CountScene, GapScene, InputMeter, LevelScene, MeterScene, PocketLane, ToneScene, TunerScene,
+  BeatScene, ClimbScene, CountScene, GapScene, InputMeter, LevelScene, MeterScene, PocketLane, ToneScene,
 } from './scenes/Scenes'
+import { TunerScene } from './scenes/TunerScene'
 import { KitScene, VoiceScene } from './scenes/VoiceScene'
 
 const LEFT = STRING.x0
@@ -40,7 +41,7 @@ function Press({ label, x, y, anchor = 'start', active, role = 'button', onPress
 }
 
 // The settings behind a key, named along the top of its page. Touch one to give it the wheel.
-function Tabs({ fields, active, onField }) {
+function Tabs({ name, fields, active, onField }) {
   if (fields.length < 2) return null
   // Laid out from the right edge, but kept in reading order for the keyboard and for screen readers.
   let x = RIGHT
@@ -49,16 +50,27 @@ function Tabs({ fields, active, onField }) {
     at[i] = x
     x -= fields[i].tab.length * 7.4 + 20
   }
-  return fields.map((field, i) => (
-    <Press key={field.id} role="tab" label={field.tab} x={at[i]} y={62} anchor="end" active={i === active} onPress={() => onField(i)} />
-  ))
+  return (
+    <g role="tablist" aria-label={`${name} settings`}>
+      {fields.map((field, i) => (
+        <Press key={field.id} role="tab" label={field.tab} x={at[i]} y={62} anchor="end" active={i === active} onPress={() => onField(i)} />
+      ))}
+    </g>
+  )
+}
+
+// Why nothing can be heard, and what to do about it.
+const PROBLEMS = {
+  unsupported: 'This browser cannot listen to an instrument',
+  blocked: 'Input blocked: allow it for this page and try again',
+  missing: 'No input found: connect one and it opens by itself',
+  unloaded: 'Could not load the listener: reload the page',
 }
 
 // What the pocket meter has to say, in the player's words.
 function describePocket(pocket, running, source, replaying = false) {
   const stats = pocketStats(pocket.notes.map((note) => note.offsetMs))
-  if (pocket.status === 'unsupported') return { word: 'No input', note: 'This browser cannot listen to an instrument' }
-  if (pocket.status === 'blocked') return { word: 'No input', note: 'Input blocked: allow it for this page and try again' }
+  if (PROBLEMS[pocket.status]) return { word: 'No input', note: PROBLEMS[pocket.status] }
   if (pocket.status === 'starting') return { word: 'Wait', note: 'Opening the input' }
   if (pocket.status === 'calibrating') return { word: 'Quiet', note: 'Measuring: the clicks have to reach the input' }
   if (pocket.message) return { word: pocket.message.word, note: pocket.message.note }
@@ -83,7 +95,10 @@ function describePocket(pocket, running, source, replaying = false) {
 
 function Home({ settings, transport, meter, engine, pocket, runtime }) {
   const counting = transport.phase === 'count'
-  const bpm = transport.running && transport.bpm ? transport.bpm : settings.bpm
+  // A climb and a playback have a tempo of their own. Otherwise it is the one under the wheel, which
+  // the click takes up on its next beat: the number does not wait for it.
+  const led = transport.running && (transport.replaying || settings.climb.on)
+  const bpm = (led && transport.bpm) || settings.bpm
   const heard = settings.pocket.on ? describePocket(pocket, transport.running, pocketSource(settings, runtime)) : null
   const second = counting ? `Bar ${Math.floor(transport.countBeat / meter.n) + 1} of ${settings.count.bars}`
     : transport.replaying ? 'Listening back'
@@ -96,7 +111,7 @@ function Home({ settings, transport, meter, engine, pocket, runtime }) {
       <StrokeNumber value={counting ? transport.beat + 1 : bpm} x={LEFT} y={52} height={92} className={counting ? 'is-live' : ''} />
       <text className="s-label" x={RIGHT} y={62} textAnchor="end">{counting ? 'Count in' : 'BPM'}</text>
       <text className="s-dim" x={RIGHT} y={78} textAnchor="end">{second}</text>
-      {settings.climb.on && <ClimbScene engine={engine} from={settings.bpm} climb={settings.climb} x={RIGHT - 92} y={94} w={92} h={22} />}
+      {settings.climb.on && <ClimbScene engine={engine} running={transport.running} from={settings.bpm} climb={settings.climb} x={RIGHT - 92} y={94} w={92} h={22} />}
       {settings.pocket.on && <PocketLane notes={pocket.notes} x={RIGHT - 92} y={settings.climb.on ? 128 : 112} w={92} h={18} />}
     </g>
   )
@@ -119,7 +134,7 @@ function PageArt({ id, field, settings, transport, engine, onGapBar }) {
       : <KitScene engine={engine} x={ART.x + 10} y={ART.y + 2} scale={0.92} />
     case 'level': return <LevelScene engine={engine} level={settings.level} x={ART.x} y={ART.y - 4} />
     case 'count': return <CountScene n={meter.n} bars={settings.count.bars} countBeat={transport.phase === 'count' ? transport.countBeat : null} x={ART.x} y={ART.y} />
-    case 'climb': return <ClimbScene engine={engine} from={settings.bpm} climb={settings.climb} x={ART.x + 8} y={ART.y + 26} w={126} h={42} labels />
+    case 'climb': return <ClimbScene engine={engine} running={transport.running} from={settings.bpm} climb={settings.climb} x={ART.x + 8} y={ART.y + 26} w={126} h={42} labels />
     case 'gap': return <GapScene gap={settings.gap} n={meter.n} bar={playing ? transport.bar : null} x={ART.x - 16} y={ART.y - 4} onToggle={onGapBar} />
     default: return null
   }
@@ -135,7 +150,7 @@ function Page({ settings, transport, focus, engine, runtime, onField, onGapBar }
   return (
     <g className="readout">
       <text className="s-label" x={LEFT} y={62}>{key.label}</text>
-      <Tabs fields={key.fields} active={focus.field} onField={onField} />
+      <Tabs name={key.label} fields={key.fields} active={focus.field} onField={onField} />
       {stroked
         ? <StrokeNumber value={value} x={LEFT} y={76} height={height} weight={4} />
         : <text className="s-big" x={LEFT - 3} y={140} style={{ fontSize: fitSize(value, TEXT_ROOM) }}>{value}</text>}
@@ -163,7 +178,7 @@ function PocketPage({ settings, transport, focus, runtime, pocket, hasTake, onFi
   return (
     <g className="readout">
       <text className="s-label" x={LEFT} y={62}>Pocket</text>
-      <Tabs fields={key.fields} active={focus.field} onField={onField} />
+      <Tabs name={key.label} fields={key.fields} active={focus.field} onField={onField} />
       <WheelValue field={field} settings={settings} runtime={runtime} />
       {/* What can be done from here: hear the last bars again, or measure the delay */}
       {transport.replaying && <Press label="Stop" x={LEFT} y={81} active onPress={onStop} />}
@@ -188,13 +203,11 @@ function TunePage({ settings, focus, runtime, tuner, onField }) {
   const note = playing ? key.fields[1].show(settings, runtime).note
     : tuner.status === 'listening' ? `Listening on ${inputLabel(settings, runtime)}`
     : tuner.status === 'starting' ? 'Opening the input'
-    : tuner.status === 'unsupported' ? 'This browser cannot listen to an instrument'
-    : tuner.status === 'blocked' ? 'Input blocked: allow it for this page and try again'
-    : ''
+    : PROBLEMS[tuner.status] ?? ''
   return (
     <g className="readout">
       <text className="s-label" x={LEFT} y={62}>Tune</text>
-      <Tabs fields={key.fields} active={focus.field} onField={onField} />
+      <Tabs name={key.label} fields={key.fields} active={focus.field} onField={onField} />
       {field.id !== 'mode' && !(playing && field.id === 'note') && <WheelValue field={field} settings={settings} runtime={runtime} />}
       {playing ? (
         <>

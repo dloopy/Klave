@@ -20,13 +20,21 @@ export function inputSupported() {
   return Boolean(globalThis.navigator?.mediaDevices?.getUserMedia && globalThis.AudioWorkletNode)
 }
 
+// The name of an input as a person would write it. Chrome adds the maker's number to it, and "Default - "
+// before the one the system uses, which says nothing about what it is.
+export const plainLabel = (label) => label
+  .replace(/^default\s*[-–:]\s*/i, '')
+  .replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '')
+
 // Whether an input is a microphone or a cable, going by its name. Built-in and headset microphones
-// say so; an interface is named after itself ("Scarlett 2i2", "USB Audio CODEC"). Chrome puts
-// "Default - " before the name of the one the system uses, which says nothing about what it is.
+// say so; an interface is named after itself ("Scarlett 2i2", "USB Audio CODEC").
 export function guessSource(label = '') {
-  label = label.replace(/^default\s*[-–:]\s*/i, '')
-  return /mic|built-?in|internal|macbook|imac|iphone|ipad|airpods|headset|webcam|camera|default/i.test(label) ? 'mic' : 'line'
+  label = plainLabel(label)
+  return !label || /mic|built-?in|internal|macbook|imac|iphone|ipad|airpods|headset|webcam|camera|default/i.test(label) ? 'mic' : 'line'
 }
+
+// How to treat an input: the way the player says, or, left on 'auto', the way its name suggests.
+export const resolveSource = (chosen, label) => (chosen === 'auto' ? guessSource(label) : chosen)
 
 // The audio inputs the browser knows of. Their names are only given once the player has allowed one.
 export async function listInputs() {
@@ -34,7 +42,7 @@ export async function listInputs() {
   const devices = await navigator.mediaDevices.enumerateDevices()
   return devices
     .filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.label)
-    .map((d) => ({ deviceId: d.deviceId, label: d.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '') }))
+    .map((d) => ({ deviceId: d.deviceId, label: plainLabel(d.label) }))
 }
 
 const cancelled = () => new Error('cancelled')
@@ -130,7 +138,7 @@ export class AudioInput {
     const track = connection.stream.getAudioTracks()[0]
     return {
       source: connection.source,
-      label: track?.label ?? '',
+      label: plainLabel(track?.label ?? ''),
       latency: track?.getSettings?.().latency ?? 0.012, // what the browser reports, in seconds
       close: leave,
     }

@@ -212,4 +212,55 @@ describe('Klave', () => {
     render(<Klave />)
     expect(screen.getByRole('button', { name: /^Beat 2, a ghost note/ })).toBeInTheDocument()
   })
+
+  describe('the tap pad', () => {
+    const pad = () => screen.getByRole('button', { name: 'Tap tempo' })
+    const tempo = () => screen.getByRole('slider', { name: 'Tempo' }).getAttribute('aria-valuenow')
+    const at = (event, timeStamp) => { Object.defineProperty(event, 'timeStamp', { value: timeStamp }); return event }
+    const press = (type, time, init) => act(() => { pad().dispatchEvent(at(new MouseEvent(type, { bubbles: true, cancelable: true, ...init }), time)) })
+
+    it('goes by when it was touched, however late the page gets to it', () => {
+      render(<Klave />)
+      press('pointerdown', 1000)
+      press('pointerdown', 1600)
+      expect(tempo()).toBe('100')
+    })
+
+    it('counts the touch and not the click that follows it', () => {
+      render(<Klave />)
+      for (const time of [1000, 1600]) {
+        press('pointerdown', time)
+        press('click', time + 90, { detail: 1 })
+      }
+      expect(tempo()).toBe('100')
+    })
+
+    it('can be pressed by a screen reader, which sends only a click', () => {
+      render(<Klave />)
+      press('click', 1000, { detail: 0 })
+      press('click', 1600, { detail: 0 })
+      expect(tempo()).toBe('100')
+    })
+  })
+
+  it('names on the glass belong to a list, and a page in use by the keyboard stays', () => {
+    vi.useFakeTimers()
+    render(<Klave />)
+    fireEvent.click(key('Climb'))
+    expect(screen.getByRole('tablist', { name: 'Climb settings' })).toContainElement(screen.getByRole('tab', { name: 'Step' }))
+    act(() => screen.getByRole('tab', { name: 'Step' }).focus())
+    act(() => { vi.advanceTimersByTime(20000) })
+    expect(screen.getByRole('slider', { name: 'Climb' })).toBeInTheDocument()
+    act(() => screen.getByRole('tab', { name: 'Step' }).blur())
+    act(() => { vi.advanceTimersByTime(9000) })
+    expect(screen.getByRole('slider', { name: 'Tempo' })).toBeInTheDocument()
+    vi.useRealTimers()
+  })
+
+  it('without a browser that can listen, the tuner says so and its lamp stays out', async () => {
+    render(<Klave />)
+    await act(async () => { fireEvent.click(key('Tune')) })
+    expect(key('Tune')).toHaveAccessibleName('Tune, off')
+    expect(screen.getByText('This browser cannot listen to an instrument')).toBeInTheDocument()
+  })
 })

@@ -25,6 +25,7 @@ export class PocketListener extends WorkletListener {
     this.onNote = onNote
     this.onLevel = onLevel
     this.latencySec = 0
+    this.estimateMs = null
     this.collecting = null // during calibration: the arrival times of the clicks heard
     this.leaks = new Map() // voice id → how much of it lands in the bass band
     this.voice = null
@@ -35,6 +36,9 @@ export class PocketListener extends WorkletListener {
 
   async start(deviceId) {
     await super.start(deviceId)
+    // What the browser reports for the trip from click to input. A starting point only: browsers
+    // under-report it, which is why there is a calibration.
+    this.estimateMs = Math.round((this.engine.outputLatency() + this.lease.latency) * 1000)
     this._configure()
   }
 
@@ -65,12 +69,6 @@ export class PocketListener extends WorkletListener {
       leak = this.leaks.get(this.voice)
     }
     this.node.port.postMessage({ source: this.kind, leak, mode: 'bass' })
-  }
-
-  // What the browser reports for the trip from click to input, in ms. A starting point only:
-  // browsers under-report it, which is why there is a calibration.
-  estimateLatency() {
-    return Math.round((this.engine.outputLatency() + this.lease.latency) * 1000)
   }
 
   _message(data) {

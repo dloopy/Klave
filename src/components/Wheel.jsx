@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import { useRotary } from '../hooks/useRotary'
+import { prefersStillness } from './scenes/frame'
 
 const TICKS = 60
 
@@ -23,8 +24,9 @@ export const Wheel = forwardRef(function Wheel({ engine, field, range, value, va
   useEffect(() => engine.onTick((tick) => {
     if (tick.sub !== 0 || tick.silent) return
     const strong = tick.kind === 'down' || tick.kind === 'accent'
+    const size = prefersStillness() ? 1 : strong ? 1.22 : 1.1
     glowRef.current?.animate?.(
-      [{ opacity: 1, transform: `scale(${strong ? 1.22 : 1.1})` }, { opacity: 0.55, transform: 'scale(1)' }],
+      [{ opacity: 1, transform: `scale(${size})` }, { opacity: 0.55, transform: 'scale(1)' }],
       { duration: 260, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' },
     )
   }), [engine])
@@ -37,7 +39,7 @@ export const Wheel = forwardRef(function Wheel({ engine, field, range, value, va
         ))}
       </svg>
       <div
-        ref={ringRef} className="wheel-ring" role="slider" tabIndex={0}
+        ref={ringRef} className="wheel-ring" role="slider" tabIndex={0} aria-orientation="vertical"
         aria-label={label} aria-valuemin={range.min} aria-valuemax={range.max} aria-valuenow={value} aria-valuetext={valueText}
         onPointerUp={(e) => e.currentTarget.blur()}
       >

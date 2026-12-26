@@ -11,8 +11,8 @@ const MAX_BYTES = 64 * 1024 * 1024 // a 25 s clip is under 5 MB
 // and the origin, when the browser gives one, must be this server's own.
 function fromRecorder(req) {
   if (req.method !== 'POST' || req.headers['x-klave-recorder'] !== '1') return false
-  const origin = req.headers.origin
-  return !origin || new URL(origin).host === req.headers.host
+  const { origin, host } = req.headers
+  return !origin || (URL.canParse(origin) && new URL(origin).host === host) // a sandboxed page says "null"
 }
 
 export function recorderSave() {
@@ -21,7 +21,9 @@ export function recorderSave() {
     apply: 'serve',
     configureServer(server) {
       const dir = path.join(server.config.root, 'test-audio')
-      server.middlewares.use('/__recorder/save', (req, res) => {
+      // Returned, so it goes behind Vite's own checks: those turn away a request that reached this
+      // machine under somebody else's domain name.
+      return () => server.middlewares.use('/__recorder/save', (req, res) => {
         const name = new URL(req.url, 'http://x').searchParams.get('name') ?? ''
         if (!fromRecorder(req) || !SAFE.test(name)) {
           res.statusCode = 403

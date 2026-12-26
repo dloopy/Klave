@@ -4,6 +4,7 @@
 import { useEffect, useRef } from 'react'
 import { ACCENT, SILENT, SOFT, clamp, tickOffsets } from '../engine/music'
 import { getVoice } from '../engine/voices'
+import { prefersStillness } from './scenes/frame'
 
 export const STRING = { x0: 26, x1: 330, y: 202 }
 const WIDTH = STRING.x1 - STRING.x0
@@ -45,7 +46,7 @@ export function StringScene({ engine, n, accents, per, swing, shift = 0, voice, 
   const haloRef = useRef(null)
   const flashRefs = useRef([])
   const live = useRef({})
-  live.current = { n, voice, level, drone }
+  live.current = { n, voice, level, drone: drone && !prefersStillness() }
   const wakeRef = useRef(() => {})
 
   useEffect(() => {

@@ -7,6 +7,9 @@ export function accumulate(acc, delta, detent) {
   return { steps, acc: total - steps * detent }
 }
 
+const NOTCH_PX = 100 // what one notch of a mouse wheel scrolls; a trackpad sends many small amounts
+const LINE_PX = 33   // …which Firefox may count as three lines instead
+
 const angleAt = (el, x, y) => {
   const r = el.getBoundingClientRect()
   return (Math.atan2(y - (r.top + r.height / 2), x - (r.left + r.width / 2)) * 180) / Math.PI
@@ -22,7 +25,8 @@ export function useRotary(ref, { detent, onStep, onRotate }) {
   useEffect(() => {
     const el = ref.current
     if (!el) return undefined
-    let last = null
+    let finger = null // the pointer that is turning the wheel: a second one resting on it is ignored
+    let last = 0
     let acc = 0
 
     const move = (deg) => {
@@ -38,14 +42,15 @@ export function useRotary(ref, { detent, onStep, onRotate }) {
     }
 
     const down = (e) => {
-      if (e.button > 0) return
-      el.setPointerCapture(e.pointerId)
+      if (e.button > 0 || finger !== null) return
+      finger = e.pointerId
+      el.setPointerCapture?.(finger)
       last = angleAt(el, e.clientX, e.clientY)
       acc = 0
       el.dataset.turning = 'true'
     }
     const drag = (e) => {
-      if (last === null) return
+      if (e.pointerId !== finger) return
       const angle = angleAt(el, e.clientX, e.clientY)
       let delta = angle - last
       if (delta > 180) delta -= 360
@@ -53,26 +58,23 @@ export function useRotary(ref, { detent, onStep, onRotate }) {
       last = angle
       move(delta)
     }
-    const up = () => {
-      last = null
+    const up = (e) => {
+      if (e.pointerId !== finger) return
+      finger = null
       delete el.dataset.turning
     }
-    // One notch of a mouse wheel is about 100px; a trackpad sends many small deltas.
     const wheel = (e) => {
+      if (e.ctrlKey || e.metaKey) return // zooming the page: a pinch on a trackpad arrives like this
       e.preventDefault()
-      move((-e.deltaY / 100) * latest.current.detent)
+      const px = e.deltaMode === 1 ? e.deltaY * LINE_PX : e.deltaY
+      move((-px / NOTCH_PX) * latest.current.detent)
     }
 
-    el.addEventListener('pointerdown', down)
-    el.addEventListener('pointermove', drag)
-    el.addEventListener('pointerup', up)
-    el.addEventListener('pointercancel', up)
+    const listeners = { pointerdown: down, pointermove: drag, pointerup: up, pointercancel: up, lostpointercapture: up }
+    for (const type in listeners) el.addEventListener(type, listeners[type])
     el.addEventListener('wheel', wheel, { passive: false })
     return () => {
-      el.removeEventListener('pointerdown', down)
-      el.removeEventListener('pointermove', drag)
-      el.removeEventListener('pointerup', up)
-      el.removeEventListener('pointercancel', up)
+      for (const type in listeners) el.removeEventListener(type, listeners[type])
       el.removeEventListener('wheel', wheel)
     }
   }, [ref])

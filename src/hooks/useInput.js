@@ -7,9 +7,11 @@ export function useInput(engine) {
   const [input] = useState(() => new AudioInput(engine))
   const [inputs, setInputs] = useState([])
 
-  const refresh = useCallback(() => {
-    listInputs().then(setInputs).catch(() => setInputs([]))
-  }, [])
+  const refresh = useCallback(async () => {
+    const list = await listInputs().catch(() => [])
+    setInputs(list)
+    input.devicesChanged(list)
+  }, [input])
 
   useEffect(() => {
     refresh()

@@ -210,12 +210,6 @@ export function tonePosition(note) {
   return { string: string.name, stringIndex: OPEN_STRINGS.indexOf(string), fret: note - string.at }
 }
 
-// The open strings a bass is tuned to, lowest first, with a fifth string below and a sixth above.
-export const BASS_STRINGS = [
-  { name: 'B', midi: 23 }, { name: 'E', midi: 28 }, { name: 'A', midi: 33 },
-  { name: 'D', midi: 38 }, { name: 'G', midi: 43 }, { name: 'C', midi: 48 },
-]
-
 // ── Pocket: how far from the click the player's notes land ──────────────────
 // The offset of a note at time `t` from the nearest of `times` (sorted, seconds). Null if none are near.
 export function offsetFromGrid(times, t, maxSec = 0.12) {

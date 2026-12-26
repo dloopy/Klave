@@ -74,17 +74,24 @@ public final class TimingLab {
     @ObservationIgnored private var matcher = LatencyMatcher()
     @ObservationIgnored private var roundTrips: [(time: Double, value: Double)] = []
     @ObservationIgnored private var drifts: [(seconds: Double, ratio: Double)] = []
+    @ObservationIgnored private var heard = 0
     @ObservationIgnored private var lastClick: AudioEvent?
     @ObservationIgnored private var started = 0.0
     @ObservationIgnored private var poll: Task<Void, Never>?
     @ObservationIgnored private var changeObserver: NSObjectProtocol?
+    /// Counts the starts and stops, so a start that had to wait knows whether it is still wanted.
+    @ObservationIgnored private var attempt = 0
 
     public init() {}
 
     public func start() async {
         guard !running else { return }
         problem = nil
+        attempt += 1
+        let mine = attempt
         let micAllowed = await Self.requestMicrophone()
+        // While the system was asking, the player may have pressed again, or stopped.
+        guard mine == attempt, !running else { return }
         do {
             try configureSession()
             try startEngine(listening: micAllowed)
@@ -104,6 +111,7 @@ public final class TimingLab {
     }
 
     public func stop() {
+        attempt += 1
         teardown()
         running = false
     }
@@ -153,6 +161,7 @@ public final class TimingLab {
         matcher = LatencyMatcher()
         roundTrips = []
         drifts = []
+        heard = 0
         lastClick = nil
         started = Self.now()
         let restarts = readings.restarts
@@ -213,6 +222,7 @@ public final class TimingLab {
             listener.onsets.drain { sound in
                 if let delay = matcher.heard(at: sound.seconds) {
                     roundTrips.append((sound.seconds - started, delay))
+                    heard += 1
                 }
             }
             matcher.expire(before: Self.now() - matcher.window)
@@ -225,7 +235,7 @@ public final class TimingLab {
         if roundTrips.count > 600 { roundTrips.removeFirst(roundTrips.count - 600) }
         if drifts.count > 600 { drifts.removeFirst(drifts.count - 600) }
 
-        r.heard = roundTrips.count
+        r.heard = heard
         r.missed = matcher.missed
         r.strays = matcher.strays
         r.roundTrip = Spread(roundTrips)
