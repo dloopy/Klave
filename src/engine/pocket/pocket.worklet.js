@@ -18,7 +18,13 @@ class PocketProcessor extends AudioWorkletProcessor {
     // Sample n of the audio clock sits at index n modulo the length.
     this.kept = new Float32Array(Math.round(sampleRate * KEEP_SEC))
     this.latest = -1 // the audio clock's count of the newest sample kept
+    this.done = false
     this.port.onmessage = (e) => {
+      if (e.data.stop) {
+        this.done = true
+        this.kept = null
+        return
+      }
       if (e.data.take) {
         this._sendTake(e.data.take)
         return
@@ -41,6 +47,7 @@ class PocketProcessor extends AudioWorkletProcessor {
   }
 
   process(inputs) {
+    if (this.done) return false // lets the browser throw the processor away
     const channel = this.pick(inputs[0])
     if (!channel) return true
     const size = this.kept.length

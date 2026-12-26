@@ -1,8 +1,13 @@
 // Listens to the player and measures how far each note lands from the click.
-// Nothing is recorded or sent anywhere: the audio is analysed on the spot and discarded.
+// Nothing leaves the page: the last 45 seconds are held in memory, for listening back, and are gone
+// when Pocket is switched off.
+import { WorkletListener } from '../input/WorkletListener'
 import { offsetFromGrid } from '../music'
 import { renderVoice } from '../voices'
 import { leakOf } from './onset'
+import url from './pocket.worklet.js?worker&url'
+
+export { url as pocketWorklet }
 
 const MAX_OFFSET_SEC = 0.12
 
@@ -12,17 +17,14 @@ const median = (values) => {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
 }
 
-export class PocketListener {
+export class PocketListener extends WorkletListener {
   // onNote({ offsetMs, time }): `time` is when the note was played, on the click's own clock.
   // onLevel(0–1)
-  constructor(engine, input, { onNote, onLevel }) {
-    this.engine = engine
-    this.input = input
+  constructor(engine, input, { onNote, onLevel, onLost }) {
+    super(engine, input, { url, name: 'pocket', onLost })
     this.onNote = onNote
     this.onLevel = onLevel
     this.latencySec = 0
-    this.node = null
-    this.source = null
     this.collecting = null // during calibration: the arrival times of the clicks heard
     this.leaks = new Map() // voice id → how much of it lands in the bass band
     this.voice = null
@@ -31,38 +33,9 @@ export class PocketListener {
     this.nextTake = 0
   }
 
-  // Throws if the input is refused or unavailable.
   async start(deviceId) {
-    const source = await this.input.open(deviceId)
-    try {
-      await this._connect(source)
-    } catch (error) {
-      this.input.close() // hand the input back if the listener could not be set up
-      throw error
-    }
-  }
-
-  async _connect(source) {
-    const ctx = this.engine.ctx
-    const { default: url } = await import('./pocket.worklet.js?worker&url')
-    await ctx.audioWorklet.addModule(url)
-    this.source = source
-    this.node = new AudioWorkletNode(ctx, 'pocket', {
-      numberOfInputs: 1, numberOfOutputs: 0, channelCount: 2, channelCountMode: 'max', channelInterpretation: 'discrete',
-    })
-    this.node.port.onmessage = (e) => this._message(e.data)
-    source.connect(this.node)
+    await super.start(deviceId)
     this._configure()
-  }
-
-  stop() {
-    if (this.node) {
-      try { this.source?.disconnect(this.node) } catch { /* the input was already closed */ }
-      this.node.port.close()
-      this.input.close()
-    }
-    this.node = null
-    this.source = null
   }
 
   // 'line' for a cable, 'mic' for a microphone, which also hears the click.
@@ -97,7 +70,7 @@ export class PocketListener {
   // What the browser reports for the trip from click to input, in ms. A starting point only:
   // browsers under-report it, which is why there is a calibration.
   estimateLatency() {
-    return Math.round((this.engine.outputLatency() + this.input.latency()) * 1000)
+    return Math.round((this.engine.outputLatency() + this.lease.latency) * 1000)
   }
 
   _message(data) {
@@ -139,18 +112,26 @@ export class PocketListener {
 
   // Plays a run of clicks and listens for them, to measure the delay between the two. The click has
   // to reach the input: through the air to a microphone, or down a cable from the output to the input.
-  // Returns the delay in ms, or null if the clicks were not heard.
+  // Returns the delay in ms, null if the clicks were not heard, or undefined if it was interrupted:
+  // by the metronome starting, or by Pocket being switched off.
   async calibrate() {
-    if (!this.node || this.engine.running) return null
-    this.node.port.postMessage({ mode: 'click' })
-    this.collecting = []
+    if (!this.node || this.engine.running) return undefined
     const times = this.engine.calibrationClicks(8, 0.3)
-    if (times.length === 0) return null
-    const ctx = this.engine.ctx
-    await new Promise((resolve) => setTimeout(resolve, (times[times.length - 1] - ctx.currentTime + 0.6) * 1000))
-    const heard = this.collecting
+    if (times.length === 0) return undefined
+    this.node.port.postMessage({ mode: 'click' })
+    const heard = []
+    this.collecting = heard
+    const wait = (times[times.length - 1] - this.engine.ctx.currentTime + 0.6) * 1000
+    const finished = await new Promise((resolve) => {
+      let forget = () => {}
+      const end = (whole) => { clearTimeout(timer); forget(); resolve(whole) }
+      const timer = setTimeout(() => end(true), wait)
+      forget = this.engine.onStart(() => end(false))
+      this.left.signal.addEventListener('abort', () => end(false), { once: true })
+    })
     this.collecting = null
     this._configure()
+    if (!finished) return undefined
 
     // Pair each click with the first arrival after it, within half a second.
     const delays = []

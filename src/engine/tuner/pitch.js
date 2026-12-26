@@ -7,6 +7,10 @@
 // finely than a peak can be located, a held note is resolved to a few thousandths of a cent.
 import { biquad, createFilter } from '../dsp'
 
+// Everything below is counted in samples at about this rate. An interface running at 96 or 192 kHz is
+// thinned out to it first: a bass has nothing up there, and the audio thread has better things to do.
+const WORKING_HZ = 48000
+const THIN_CUTOFF_HZ = 8000
 const WINDOW = 8192          // samples compared against the reference: about 170 ms at 48 kHz
 const HOP = 1024             // a new reading this often: about 47 a second
 const COARSE_SEC = 0.15      // how much signal the coarse stage looks at
@@ -45,7 +49,11 @@ const TWO_PI = Math.PI * 2
 export const centsBetween = (hz, reference) => 1200 * Math.log2(hz / reference)
 
 export class PitchTracker {
-  constructor(sampleRate) {
+  constructor(inputRate) {
+    this.keep = Math.max(1, Math.round(inputRate / WORKING_HZ)) // one sample in this many
+    this.skipped = 0
+    this.thin = [0.54, 1.31].map((q) => createFilter(biquad('lowpass', THIN_CUTOFF_HZ, q, inputRate)))
+    const sampleRate = inputRate / this.keep
     this.sr = sampleRate
     this.ring = new Float32Array(WINDOW)
     this.write = 0
@@ -66,6 +74,8 @@ export class PitchTracker {
     this.low = new Float32Array(Math.round(COARSE_SEC * this.lowSr))
     this.lowWrite = 0
     this.lowFilled = 0
+    this.x = new Float32Array(this.low.length) // working space for the coarse stage
+    this.nsdf = new Float32Array(Math.ceil(this.lowSr / MIN_HZ) + 2)
 
     this.centre = 0     // the reference frequency the note is being compared against
     this.misses = 0     // hops in a row the coarse stage disagreed with the reference
@@ -84,7 +94,12 @@ export class PitchTracker {
   process(block) {
     let fresh
     for (let i = 0; i < block.length; i++) {
-      const raw = block[i]
+      let raw = block[i]
+      if (this.keep > 1) {
+        for (const f of this.thin) raw = f(raw)
+        this.skipped = (this.skipped + 1) % this.keep
+        if (this.skipped !== 0) continue
+      }
       let x = raw
       for (let f = 0; f < this.hum.length; f++) {
         const family = this.hum[f]
@@ -238,7 +253,7 @@ export class PitchTracker {
   _coarse() {
     const n = this.lowFilled
     if (n < this.low.length) return null
-    const x = new Float32Array(n)
+    const { x, nsdf } = this
     let energy = 0
     for (let i = 0; i < n; i++) {
       x[i] = this.low[(this.lowWrite + i) % n]
@@ -249,7 +264,6 @@ export class PitchTracker {
 
     const minLag = Math.max(2, Math.floor(this.lowSr / MAX_HZ))
     const maxLag = Math.min(n - 2, Math.ceil(this.lowSr / MIN_HZ))
-    const nsdf = new Float32Array(maxLag + 2)
     for (let lag = 0; lag <= maxLag + 1; lag++) {
       let cross = 0
       let power = 0

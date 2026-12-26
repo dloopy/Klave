@@ -1,6 +1,8 @@
 // The audio coming into Klave: a microphone, or an interface with a bass plugged into it.
 // The tuner and Pocket both listen through this, so the input is opened once and shared.
 
+import { claimInput } from '../audio/session'
+
 // What a call would want switched on is wrong for music: echo cancelling, noise removal and automatic
 // gain all smear, delay or reshape the notes. Two channels are asked for because an interface often
 // puts the instrument on its second input.
@@ -19,8 +21,10 @@ export function inputSupported() {
 }
 
 // Whether an input is a microphone or a cable, going by its name. Built-in and headset microphones
-// say so; an interface is named after itself ("Scarlett 2i2", "USB Audio CODEC").
+// say so; an interface is named after itself ("Scarlett 2i2", "USB Audio CODEC"). Chrome puts
+// "Default - " before the name of the one the system uses, which says nothing about what it is.
 export function guessSource(label = '') {
+  label = label.replace(/^default\s*[-–:]\s*/i, '')
   return /mic|built-?in|internal|macbook|imac|iphone|ipad|airpods|headset|webcam|camera|default/i.test(label) ? 'mic' : 'line'
 }
 
@@ -33,78 +37,108 @@ export async function listInputs() {
     .map((d) => ({ deviceId: d.deviceId, label: d.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '') }))
 }
 
-export class AudioInput {
-  constructor(engine) {
-    this.engine = engine
-    this.users = 0
-    this.deviceId = undefined
+const cancelled = () => new Error('cancelled')
+
+// One device, open for as long as somebody listens to it. It owns its stream from the moment it is
+// asked for: whatever happens in between, the stream is stopped when the last listener leaves.
+class Connection {
+  constructor(ctx, deviceId) {
+    this.ctx = ctx
+    this.deviceId = deviceId
+    this.leases = new Set()
+    this.closed = false
+    this.fellBack = false // the chosen device was not there, and the system's own was opened instead
     this.stream = null
     this.source = null
-    this.opening = null
+    this.release = claimInput() // before asking: Safari refuses an input on a page that only plays
+    this.opened = this._open()
+    this.opened.catch(() => this.close())
   }
 
-  // Open the input (or join it if it is already open on the same device) and return its source node.
-  // Throws if the player refuses, or the device has gone.
-  async open(deviceId = null) {
-    this.users += 1
-    if (this.source && this.deviceId === deviceId) return this.source
-    if (this.opening && this.deviceId === deviceId) return this.opening
-    this._stop()
-    this.deviceId = deviceId
-    this.opening = (async () => {
-      const ctx = this.engine.unlock()
-      if (!ctx || !inputSupported()) throw new Error('unsupported')
-      let stream
-      try {
-        stream = await navigator.mediaDevices.getUserMedia(constraints(deviceId))
-      } catch (error) {
-        // A remembered device that has been unplugged: fall back to whatever the system offers.
-        if (!deviceId || error?.name !== 'OverconstrainedError') throw error
-        stream = await navigator.mediaDevices.getUserMedia(constraints(null))
-      }
-      if (this.deviceId !== deviceId || this.users === 0) {
-        stream.getTracks().forEach((track) => track.stop())
-        throw new Error('cancelled')
-      }
-      // On iPhones, recording needs the page to say it both plays and records.
-      if (navigator.audioSession) {
-        try { navigator.audioSession.type = 'play-and-record' } catch { /* older Safari */ }
-      }
-      this.stream = stream
-      this.source = ctx.createMediaStreamSource(stream)
-      return this.source
-    })()
+  async _open() {
+    let stream
     try {
-      return await this.opening
+      stream = await navigator.mediaDevices.getUserMedia(constraints(this.deviceId))
     } catch (error) {
-      this.users = Math.max(0, this.users - 1)
-      throw error
-    } finally {
-      this.opening = null
+      if (!this.deviceId || this.closed || !['OverconstrainedError', 'NotFoundError'].includes(error?.name)) throw error
+      stream = await navigator.mediaDevices.getUserMedia(constraints(null))
+      this.fellBack = true
     }
+    this.stream = stream
+    if (this.closed) {
+      this._stop()
+      throw cancelled()
+    }
+    this.source = this.ctx.createMediaStreamSource(stream)
+    // Unplugged, or taken away by the browser. (Stopping a track ourselves does not say so.)
+    stream.getAudioTracks()[0]?.addEventListener?.('ended', () => this.lose())
+  }
+
+  // Tell the listeners that the device has gone or changed, so they can open it afresh.
+  lose() {
+    if (this.closed) return
+    const listeners = [...this.leases]
+    this.close()
+    listeners.forEach((lease) => lease.onLost?.())
   }
 
   close() {
-    this.users = Math.max(0, this.users - 1)
-    if (this.users === 0) this._stop()
-  }
-
-  // What the browser reports for the delay of this input, in seconds.
-  latency() {
-    return this.stream?.getAudioTracks()[0]?.getSettings?.().latency ?? 0.012
-  }
-
-  label() {
-    return this.stream?.getAudioTracks()[0]?.label ?? ''
+    if (this.closed) return
+    this.closed = true
+    this._stop()
+    this.release()
   }
 
   _stop() {
     this.source?.disconnect()
     this.stream?.getTracks().forEach((track) => track.stop())
-    this.source = null
-    this.stream = null
-    if (globalThis.navigator?.audioSession) {
-      try { navigator.audioSession.type = 'playback' } catch { /* older Safari */ }
+  }
+}
+
+export class AudioInput {
+  constructor(engine) {
+    this.engine = engine
+    this.connection = null
+  }
+
+  // Open an input, or join it if it is already open. Resolves to a lease:
+  //   { source, label, latency, close() } — closing it twice is harmless.
+  // `onLost` is called if the device goes away while it is held. Throws if the player refuses, there
+  // is no input, or `signal` says nobody is waiting any more.
+  async open(deviceId = null, { onLost, signal } = {}) {
+    const ctx = this.engine.unlock()
+    if (!ctx || !inputSupported()) throw new Error('unsupported')
+    if (signal?.aborted) throw cancelled()
+    if (!this.connection || this.connection.closed || this.connection.deviceId !== deviceId) {
+      this.connection = new Connection(ctx, deviceId)
     }
+    const connection = this.connection
+    const lease = { onLost }
+    const leave = () => {
+      connection.leases.delete(lease)
+      if (connection.leases.size === 0) connection.close()
+    }
+    connection.leases.add(lease)
+    signal?.addEventListener('abort', leave, { once: true })
+    try {
+      await connection.opened
+      if (signal?.aborted) throw cancelled()
+    } catch (error) {
+      leave()
+      throw signal?.aborted ? cancelled() : error
+    }
+    const track = connection.stream.getAudioTracks()[0]
+    return {
+      source: connection.source,
+      label: track?.label ?? '',
+      latency: track?.getSettings?.().latency ?? 0.012, // what the browser reports, in seconds
+      close: leave,
+    }
+  }
+
+  // The list of devices has changed. If the chosen one was missing and is back, move to it.
+  devicesChanged(inputs) {
+    const { connection } = this
+    if (connection?.fellBack && !connection.closed && inputs.some((d) => d.deviceId === connection.deviceId)) connection.lose()
   }
 }

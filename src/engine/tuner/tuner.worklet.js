@@ -8,9 +8,12 @@ class TunerProcessor extends AudioWorkletProcessor {
     this.tracker = new PitchTracker(sampleRate)
     this.pick = createChannelPicker()
     this.peak = 0
+    this.done = false
+    this.port.onmessage = (e) => { if (e.data.stop) this.done = true }
   }
 
   process(inputs) {
+    if (this.done) return false // lets the browser throw the processor away
     const channel = this.pick(inputs[0])
     if (!channel) return true
     for (let i = 0; i < channel.length; i++) this.peak = Math.max(this.peak, Math.abs(channel[i]))

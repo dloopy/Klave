@@ -1,4 +1,4 @@
-import { createTunerFace } from '../components/scenes/tunerFace'
+import { createTunerFace } from '../engine/tuner/tunerFace'
 
 // Readings as the tracker sends them, about 47 a second, and what the screen makes of them.
 const A1 = 55

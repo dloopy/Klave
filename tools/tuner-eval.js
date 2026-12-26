@@ -14,7 +14,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { PitchTracker } from '../src/engine/tuner/pitch.js'
-import { createTunerFace } from '../src/components/scenes/tunerFace.js'
+import { createTunerFace } from '../src/engine/tuner/tunerFace.js'
 import { nearestNote } from '../src/engine/music.js'
 
 const DIR = path.resolve('test-audio')

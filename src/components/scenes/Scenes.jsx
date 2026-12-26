@@ -5,7 +5,7 @@ import {
   TONE_NOTES, centsFromNote, climbSteps, grouping, midiToHz, nearestNote, pocketStats, tickOffsets, tonePosition,
 } from '../../engine/music'
 import { HIT, beatClock, clamp01, lerp, smooth, spring, useFrame } from './frame'
-import { createTunerFace } from './tunerFace'
+import { createTunerFace } from '../../engine/tuner/tunerFace'
 
 // ── Climb: a staircase of tempos, and the ball that climbs it ────────────────
 // Every tread is one tempo. The ball rolls along a tread as its bars go by, then hops to the next.

@@ -1,33 +1,7 @@
 import { MetronomeEngine } from '../engine/MetronomeEngine'
 import { getMeter } from '../engine/music'
 import { accentsFor, sanitize } from '../state/settings'
-
-// A stand-in for the browser's audio clock: time only moves when the test moves it.
-// It also keeps a list of every click handed to it, as { at, stopped }.
-function fakeAudio() {
-  const played = []
-  const param = () => ({
-    value: 0, setValueAtTime() {}, setTargetAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {},
-  })
-  const node = () => ({ connect() {}, start() {}, stop() {}, gain: param(), frequency: param(), detune: param(), Q: param(), setPeriodicWave() {} })
-  const gains = []
-  const ctx = {
-    currentTime: 0, sampleRate: 8000, state: 'running', outputLatency: 0, destination: {}, played, gains,
-    createGain: () => { const g = node(); g.gain.value = 1; gains.push(g); return g }, createOscillator: node, createBiquadFilter: node, createWaveShaper: node,
-    createPeriodicWave: () => ({}),
-    createBufferSource: () => {
-      const source = { ...node(), buffer: null }
-      source.connect = (gain) => { source.out = gain }
-      source.start = (at) => { source.record = { at, stopped: false, length: source.buffer.length, gain: source.out }; played.push(source.record) }
-      source.stop = () => { source.record.stopped = true }
-      return source
-    },
-    createBuffer: (_, length, sampleRate) => ({ length, duration: length / sampleRate, copyToChannel() {} }),
-    resume() {}, close() {},
-  }
-  globalThis.AudioContext = function AudioContext() { return ctx }
-  return ctx
-}
+import { fakeAudio } from './fakeAudio'
 
 const config = (overrides) => {
   const s = sanitize(overrides)
@@ -157,7 +131,7 @@ describe('MetronomeEngine', () => {
   it('Mix sets the level of the clicks between beats and leaves the beats alone', () => {
     engine.configure(config({ bpm: 120, per: 2, mix: 100 }))
     const ticks = run(engine, ctx, 0.8)
-    const levels = ctx.played.slice(0, ticks.length).map((p) => +p.gain.gain.value.toFixed(2))
+    const levels = ctx.played.slice(0, ticks.length).map((p) => +p.gain.gain.at(p.at + 0.001).toFixed(2))
     expect(ticks.slice(0, 2).map((t) => t.kind)).toEqual(['down', 'sub'])
     expect(levels.slice(0, 2)).toEqual([1, 2.51])
   })
@@ -363,5 +337,116 @@ describe('MetronomeEngine', () => {
     engine.configure(config({ bpm: 120, per: 2 }))
     run(engine, ctx, 1.2)
     expect(engine.grid.slice(0, 3).map((t) => +(t - 0.08).toFixed(6))).toEqual([0, 0.25, 0.5])
+  })
+
+  describe('hands sounds over in the order they are heard', () => {
+    const inOrder = (times) => times.every((t, i) => i === 0 || t >= times[i - 1])
+
+    it.each([
+      ['a groove with the click on top', { bpm: 80, groove: { id: 'rock', click: true } }],
+      ['a click shifted past the next beat', { bpm: 120, per: 4, shift: 5 }],
+      ['everything at once', { bpm: 240, per: 6, shift: 4, groove: { id: 'rock', click: true } }],
+    ])('%s', (_, overrides) => {
+      engine.configure(config(overrides))
+      run(engine, ctx, 4)
+      expect(inOrder(engine.tape.sounds.map((s) => s.time))).toBe(true)
+      expect(inOrder(engine.tape.ticks.map((t) => t.time))).toBe(true)
+      expect(inOrder(engine.grid)).toBe(true)
+    })
+
+    it('so a click on top of the drums is on time when it is played back', () => {
+      engine.configure(config({ bpm: 80, groove: { id: 'rock', click: true } }))
+      run(engine, ctx, 7)
+      engine.stop()
+      const { take } = engine
+      ctx.played.length = 0
+      ctx.currentTime = 20
+      engine.replay()
+      const late = []
+      for (let t = 20; t < 20 + (take.to - take.from); t += 0.02) {
+        const before = ctx.played.length
+        ctx.currentTime = t
+        engine._schedule()
+        late.push(...ctx.played.slice(before).map((p, i) => p.at - (take.sounds[before + i].time - take.sounds[before + i].sound.lead + 20.15 - take.from)))
+      }
+      expect(late.length).toBeGreaterThan(20)
+      late.forEach((d) => expect(Math.abs(d)).toBeLessThan(1e-6))
+    })
+  })
+
+  it('the Hi-hat voice does not cut off the hi-hat of the drummer', () => {
+    engine.configure(config({ bpm: 120, voice: 'hat', groove: { id: 'rock', click: true } }))
+    run(engine, ctx, 1)
+    // Each hat of the drummer is still sounding a moment after it was struck.
+    const hats = new Set(Object.values(engine.bank.drum('hat')).map((h) => h.buffer))
+    const struck = ctx.played.filter((p) => hats.has(p.buffer) && p.at < 0.9)
+    expect(struck.length).toBeGreaterThan(2)
+    struck.forEach((p) => expect(p.gain.gain.at(p.at + 0.02)).toBeCloseTo(1, 6))
+  })
+
+  it('stopping fades what sounds and nothing lifts it again', () => {
+    engine.configure(config({ bpm: 120, per: 4, voice: 'kick' }))
+    engine.start()
+    ctx.currentTime = 0.11 // the first click rings, and the next one is waiting to cut it off
+    engine._schedule()
+    engine.stop()
+    const ringing = ctx.played.filter((p) => p.at <= 0.11)
+    expect(ringing.length).toBeGreaterThan(0)
+    for (const p of ringing) for (let t = 0.17; t < 0.5; t += 0.001) expect(p.gain.gain.at(t)).toBeLessThan(0.01)
+  })
+
+  it('a click shifted onto a beat is silenced by that beat', () => {
+    // Two clicks a beat, moved by half a beat: the second lands on the next beat.
+    engine.configure(config({ bpm: 240, per: 2, shift: 3, gap: { on: true, bars: [false, true], drop: 0 } }))
+    run(engine, ctx, 3)
+    const bar = (t) => Math.floor((t - 0.08 + 1e-6) / 1)
+    const heardIn = engine.tape.sounds.map((s) => bar(s.time))
+    expect(heardIn).toContain(0)
+    expect(heardIn).toContain(2)
+    expect(heardIn).not.toContain(1)
+  })
+
+  it('forgets what a hidden page never drew', () => {
+    engine.configure(config({ bpm: 240, per: 6 }))
+    engine.start()
+    for (let t = 0; t < 600; t += 0.1) { ctx.currentTime = t; engine._schedule() }
+    expect(engine.pending.length).toBeLessThan(20)
+    expect(engine.beats.length).toBeLessThan(5)
+    expect(engine.position()).toMatchObject({ running: true })
+  })
+
+  it('asks for the audio back after an interruption', () => {
+    engine.configure(config({}))
+    engine.start()
+    ctx.state = 'interrupted'
+    ctx.onstatechange()
+    expect(ctx.resumed).toBe(1)
+    ctx.state = 'running'
+    ctx.onstatechange()
+    expect(ctx.resumed).toBe(1)
+  })
+
+  it('starting cuts off an audition and a calibration', () => {
+    engine.configure(config({}))
+    engine.calibrationClicks(8, 0.3)
+    const clicks = [...ctx.played]
+    engine.start()
+    expect(clicks.every((p) => p.stopped)).toBe(true)
+  })
+
+  it('draws a groove while it is auditioned, and stops drawing when it is cut off', () => {
+    vi.useFakeTimers()
+    engine.configure(config({ bpm: 120, groove: { id: 'rock' } }))
+    const ticks = []
+    engine.onTick((t) => ticks.push(t))
+    engine.auditionGroove()
+    vi.advanceTimersByTime(600)
+    expect(ticks.length).toBeGreaterThan(1)
+    expect(ticks[0].drums.map((h) => h.drum)).toEqual(['hat', 'kick'])
+    const seen = ticks.length
+    engine.stopAudition()
+    vi.advanceTimersByTime(5000)
+    expect(ticks.length).toBe(seen)
+    vi.useRealTimers()
   })
 })
