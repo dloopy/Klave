@@ -24,6 +24,14 @@
 
 <br>
 
+<p align="center">
+  <a href="docs/poster/klave-poster-3x4.jpg">
+    <img src="docs/poster/klave-poster-3x4.jpg" alt="The Klave poster: four bass strings in the dark, a glowing amber ball touching one of them, which bends a little where it is hit." width="440">
+  </a>
+</p>
+
+<br>
+
 ## The bar is a string
 
 <p align="center">
