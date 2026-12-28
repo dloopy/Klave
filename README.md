@@ -26,7 +26,7 @@
 
 <p align="center">
   <a href="docs/poster/klave-poster-3x4.jpg">
-    <img src="docs/poster/klave-poster-3x4.jpg" alt="The Klave poster: four bass strings in the dark, a glowing amber ball touching one of them, which bends a little where it is hit." width="440">
+    <img src="docs/poster/klave-poster-3x4.jpg" alt="The Klave poster: four bass strings on pale grey. A glowing amber ball pushes into the second one, which bends around it and is still moving on the other side." width="440">
   </a>
 </p>
 
